@@ -1,0 +1,167 @@
+/* ============================================================================
+   Tokens reutilizables de tema — Sony WH-1000XM6 Control
+   Paleta base de 4 roles (fondo, superficie, texto, acento) + estados semánticos
+   con tema oscuro por defecto, tema claro opcional y 4 semillas de acento.
+   ============================================================================ */
+
+:root {
+  --xm6-font-sans: -apple-system, BlinkMacSystemFont, "Roboto", "Cantarell", "Noto Sans", "Inter", sans-serif;
+  --xm6-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Radios y espaciado base */
+  --xm6-radius-sm: 12px;
+  --xm6-radius-md: 18px;
+  --xm6-radius-lg: 26px;
+  --xm6-radius-pill: 999px;
+
+  /* Tamaño mínimo táctil (se amplía a 48px en pantallas táctiles/móviles) */
+  --xm6-touch-min: 42px;
+
+  /* Duraciones de animación (se anulan con prefers-reduced-motion) */
+  --xm6-motion-fast: 150ms;
+  --xm6-motion-base: 220ms;
+  --xm6-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* --- Tema oscuro por defecto --- */
+.xm6-app[data-theme="dark"] {
+  --md-surface: #121318;
+  --md-surface-dim: #0e0f14;
+  --md-surface-container-low: #181a21;
+  --md-surface-container: #1d2028;
+  --md-surface-container-high: #262a34;
+  --md-surface-container-highest: #313642;
+  --md-on-surface: #e6e4ec;
+  --md-on-surface-variant: #b8bcc8;
+  --md-outline: #8a8d98;
+  --md-outline-variant: #373c47;
+
+  /* Estados: éxito, aviso y error */
+  --md-ok: #7cdbb2;
+  --md-ok-container: #004e39;
+  --md-on-ok-container: #a0f7d1;
+  --md-warn: #f4b756;
+  --md-warn-container: #4a340e;
+  --md-on-warn-container: #ffe0ad;
+  --md-danger: #ffb4ab;
+  --md-danger-container: #690005;
+  --md-on-danger-container: #ffdad6;
+
+  --xm6-grid: rgba(255, 255, 255, 0.08);
+  --xm6-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* --- Tema claro opcional --- */
+.xm6-app[data-theme="light"] {
+  --md-surface: #faf8ff;
+  --md-surface-dim: #dedce4;
+  --md-surface-container-low: #f3f2f9;
+  --md-surface-container: #ecebf3;
+  --md-surface-container-high: #e4e3ec;
+  --md-surface-container-highest: #dbd9e3;
+  --md-on-surface: #191b21;
+  --md-on-surface-variant: #464952;
+  --md-outline: #747780;
+  --md-outline-variant: #c4c6d0;
+
+  --md-ok: #006c4e;
+  --md-ok-container: #95f6cd;
+  --md-on-ok-container: #002116;
+  --md-warn: #945d00;
+  --md-warn-container: #ffe1b0;
+  --md-on-warn-container: #301c00;
+  --md-danger: #ba1a1a;
+  --md-danger-container: #ffdad6;
+  --md-on-danger-container: #410002;
+
+  --xm6-grid: rgba(25, 27, 33, 0.09);
+  --xm6-shadow: 0 10px 26px rgba(25, 27, 33, 0.12);
+}
+
+/* --- Semilla 1 (defecto): Sony Champagne --- */
+.xm6-app[data-theme="dark"][data-seed="champagne"] {
+  --md-primary: #f1bf82;
+  --md-on-primary: #472a02;
+  --md-primary-container: #5f3c0f;
+  --md-on-primary-container: #ffddb6;
+  --md-secondary-container: #524230;
+  --md-on-secondary-container: #f8dfc4;
+  --md-tertiary-container: #3c4a2b;
+  --md-on-tertiary-container: #d8e9be;
+}
+.xm6-app[data-theme="light"][data-seed="champagne"] {
+  --md-primary: #7f5623;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffddb6;
+  --md-on-primary-container: #2b1700;
+  --md-secondary-container: #f6dec3;
+  --md-on-secondary-container: #271908;
+  --md-tertiary-container: #d8e9be;
+  --md-on-tertiary-container: #131f06;
+}
+
+/* --- Semilla 2: Indigo Pixel --- */
+.xm6-app[data-theme="dark"][data-seed="indigo"] {
+  --md-primary: #b4c5ff;
+  --md-on-primary: #142c61;
+  --md-primary-container: #2d4479;
+  --md-on-primary-container: #dbe1ff;
+  --md-secondary-container: #3e465c;
+  --md-on-secondary-container: #dae2f9;
+  --md-tertiary-container: #593e5d;
+  --md-on-tertiary-container: #fcd7ff;
+}
+.xm6-app[data-theme="light"][data-seed="indigo"] {
+  --md-primary: #455c92;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #dbe1ff;
+  --md-on-primary-container: #001848;
+  --md-secondary-container: #dae2f9;
+  --md-on-secondary-container: #131b2c;
+  --md-tertiary-container: #fcd7ff;
+  --md-on-tertiary-container: #2b1230;
+}
+
+/* --- Semilla 3: Teal Audio --- */
+.xm6-app[data-theme="dark"][data-seed="teal"] {
+  --md-primary: #82d5c8;
+  --md-on-primary: #003731;
+  --md-primary-container: #005048;
+  --md-on-primary-container: #9ef2e4;
+  --md-secondary-container: #334b47;
+  --md-on-secondary-container: #cce8e2;
+  --md-tertiary-container: #314862;
+  --md-on-tertiary-container: #cde5ff;
+}
+.xm6-app[data-theme="light"][data-seed="teal"] {
+  --md-primary: #006a60;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #9ef2e4;
+  --md-on-primary-container: #00201c;
+  --md-secondary-container: #cce8e2;
+  --md-on-secondary-container: #05201c;
+  --md-tertiary-container: #cde5ff;
+  --md-on-tertiary-container: #001d32;
+}
+
+/* --- Semilla 4: Sage Green --- */
+.xm6-app[data-theme="dark"][data-seed="sage"] {
+  --md-primary: #a6d397;
+  --md-on-primary: #12380c;
+  --md-primary-container: #295021;
+  --md-on-primary-container: #c1f0b1;
+  --md-secondary-container: #3c4b37;
+  --md-on-secondary-container: #d6e8ce;
+  --md-tertiary-container: #204d53;
+  --md-on-tertiary-container: #bcebf0;
+}
+.xm6-app[data-theme="light"][data-seed="sage"] {
+  --md-primary: #406836;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #c1f0b1;
+  --md-on-primary-container: #012200;
+  --md-secondary-container: #d6e8ce;
+  --md-on-secondary-container: #121f0e;
+  --md-tertiary-container: #bcebf0;
+  --md-on-tertiary-container: #002023;
+}

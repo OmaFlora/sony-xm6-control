@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import type {
   AutoPowerOffTimeout,
   BackendConnectionInfo,
@@ -13,16 +14,48 @@ import type {
   SystemSettings,
 } from "./types";
 
-/**
- * Detecta si la app se ejecuta dentro de un WebView Tauri v2 nativo (Desktop o Android).
- */
+/** Error tipado devuelto por la capa de comunicación con Tauri v2. */
+export class Xm6ApiError extends Error {
+  readonly command: string;
+  readonly rawMessage: string;
+
+  constructor(command: string, rawMessage: string) {
+    super(humanizeBackendError(rawMessage));
+    this.name = "Xm6ApiError";
+    this.command = command;
+    this.rawMessage = rawMessage;
+  }
+}
+
+/** Traduce errores habituales del transporte Rust a mensajes claros en español. */
+export function humanizeBackendError(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes("unsupported") && lower.includes("android")) {
+    return "En Android el escaneo/RFCOMM directo requiere el puente Kotlin/JNI de xm6-mobile.";
+  }
+  if (lower.includes("no paired sony mdr v2") || lower.includes("devicenotfound")) {
+    return "No se encontró ningún Sony WH-1000XM6 emparejado. Verifica Bluetooth en el sistema.";
+  }
+  if (lower.includes("timeout")) {
+    return "Tiempo de espera agotado al comunicar con los auriculares.";
+  }
+  if (lower.includes("connection refused") || lower.includes("no such file")) {
+    return "No se pudo conectar al daemon xm6d. Comprueba que esté en ejecución o usa Bluetooth directo.";
+  }
+  if (lower.includes("ebusy") || lower.includes("busy")) {
+    return "El canal Bluetooth RFCOMM está ocupado por otra aplicación (p. ej. xm6d o la app de Sony).";
+  }
+  return raw;
+}
+
+/** Detecta si el frontend corre dentro del WebView nativo de Tauri v2 (Escritorio o Android). */
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
 /**
- * Invoca un comando Rust en `app/src-tauri` o usa un respaldo en memoria cuando se corre
- * en navegador puro (`npm run dev` / `vitest`).
+ * Cliente tipado que mapea 1:1 los 23 comandos `#[tauri::command]` de `app/src-tauri/src/lib.rs`.
+ * Incluye un respaldo en memoria para pruebas unitarias (`vitest`) y vista previa web (`vite`).
  */
 export class Xm6ApiClient {
   private mockState: DeviceState = {
@@ -80,30 +113,31 @@ export class Xm6ApiClient {
     },
   ];
 
+  /** Ejecuta `invoke` de `@tauri-apps/api/core` con captura y normalización explícita de errores. */
   private async invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<T>(cmd, args);
+    try {
+      return await invoke<T>(cmd, args);
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      throw new Xm6ApiError(cmd, raw);
+    }
   }
 
   async getConnectionInfo(): Promise<BackendConnectionInfo> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("get_connection_info");
-    }
+    if (isTauriRuntime()) return this.invokeTauri("get_connection_info");
     return {
       backend_kind: "mock",
       connected: true,
-      target_label: "WH-1000XM6 (Web Preview Mock)",
+      target_label: "WH-1000XM6 (Simulador Web)",
       protocol_log_tail: ["[preview] Simulador local activo (fuera de Tauri)"],
     };
   }
 
   async scanDevices(): Promise<BluetoothDeviceInfo[]> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("scan_devices");
-    }
+    if (isTauriRuntime()) return this.invokeTauri("scan_devices");
     return [
       {
-        name: "WH-1000XM6 (Simulated)",
+        name: "WH-1000XM6 (Simulado)",
         address: "00:11:22:33:44:66",
         connected: true,
         supports_mdr_v2: true,
@@ -114,110 +148,114 @@ export class Xm6ApiClient {
   }
 
   async connectMock(): Promise<DeviceState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("connect_mock");
-    }
+    if (isTauriRuntime()) return this.invokeTauri("connect_mock");
     return structuredClone(this.mockState);
   }
 
   async connectDaemon(endpoint?: string): Promise<DeviceState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("connect_daemon", { endpoint: endpoint ?? null });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("connect_daemon", { endpoint: endpoint ?? null });
     return structuredClone(this.mockState);
   }
 
   async connectDirect(address?: string): Promise<DeviceState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("connect_direct", { address: address ?? null });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("connect_direct", { address: address ?? null });
     return structuredClone(this.mockState);
   }
 
   async getState(refresh = false): Promise<DeviceState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("get_state", { refresh });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("get_state", { refresh });
     return structuredClone(this.mockState);
   }
 
   async setNoiseControl(state: NoiseControlState): Promise<NoiseControlState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_noise_control", { state });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("set_noise_control", { state });
     this.mockState.noise_control = { ...state };
     return { ...state };
   }
 
   async setEqPreset(preset: EqPresetId): Promise<EqState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_eq_preset", { preset });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("set_eq_preset", { preset });
     const bands = this.mockState.eq?.bands_db ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     this.mockState.eq = { preset, bands_db: [...bands] };
     return structuredClone(this.mockState.eq);
   }
 
   async setEqBands(preset: EqPresetId, bandsDb: number[]): Promise<EqState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_eq_bands", { preset, bandsDb });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("set_eq_bands", { preset, bandsDb });
     this.mockState.eq = { preset, bands_db: [...bandsDb] };
     return structuredClone(this.mockState.eq);
   }
 
   async setDsee(mode: DseeMode): Promise<DseeMode> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_dsee", { mode });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("set_dsee", { mode });
     this.mockState.dsee = mode;
     return mode;
   }
 
   async setSpeakToChat(state: SpeakToChatState): Promise<SpeakToChatState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_speak_to_chat", { state });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("set_speak_to_chat", { state });
     this.mockState.speak_to_chat = { ...state };
     return { ...state };
   }
 
   async setPauseWhenTakenOff(enabled: boolean): Promise<SystemSettings> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_pause_when_taken_off", { enabled });
-    }
-    this.mockState.system = { ...(this.mockState.system ?? { pause_when_taken_off: null, auto_power_off: null, touch_panel_enabled: null, sidetone_enabled: null }), pause_when_taken_off: enabled };
+    if (isTauriRuntime()) return this.invokeTauri("set_pause_when_taken_off", { enabled });
+    this.mockState.system = {
+      ...(this.mockState.system ?? {
+        pause_when_taken_off: null,
+        auto_power_off: null,
+        touch_panel_enabled: null,
+        sidetone_enabled: null,
+      }),
+      pause_when_taken_off: enabled,
+    };
     return { ...this.mockState.system };
   }
 
   async setAutoPowerOff(timeout: AutoPowerOffTimeout): Promise<SystemSettings> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_auto_power_off", { timeout });
-    }
-    this.mockState.system = { ...(this.mockState.system ?? { pause_when_taken_off: null, auto_power_off: null, touch_panel_enabled: null, sidetone_enabled: null }), auto_power_off: timeout };
+    if (isTauriRuntime()) return this.invokeTauri("set_auto_power_off", { timeout });
+    this.mockState.system = {
+      ...(this.mockState.system ?? {
+        pause_when_taken_off: null,
+        auto_power_off: null,
+        touch_panel_enabled: null,
+        sidetone_enabled: null,
+      }),
+      auto_power_off: timeout,
+    };
     return { ...this.mockState.system };
   }
 
   async setTouchPanel(enabled: boolean): Promise<SystemSettings> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_touch_panel", { enabled });
-    }
-    this.mockState.system = { ...(this.mockState.system ?? { pause_when_taken_off: null, auto_power_off: null, touch_panel_enabled: null, sidetone_enabled: null }), touch_panel_enabled: enabled };
+    if (isTauriRuntime()) return this.invokeTauri("set_touch_panel", { enabled });
+    this.mockState.system = {
+      ...(this.mockState.system ?? {
+        pause_when_taken_off: null,
+        auto_power_off: null,
+        touch_panel_enabled: null,
+        sidetone_enabled: null,
+      }),
+      touch_panel_enabled: enabled,
+    };
     return { ...this.mockState.system };
   }
 
   async setSidetone(enabled: boolean): Promise<SystemSettings> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_sidetone", { enabled });
-    }
-    this.mockState.system = { ...(this.mockState.system ?? { pause_when_taken_off: null, auto_power_off: null, touch_panel_enabled: null, sidetone_enabled: null }), sidetone_enabled: enabled };
+    if (isTauriRuntime()) return this.invokeTauri("set_sidetone", { enabled });
+    this.mockState.system = {
+      ...(this.mockState.system ?? {
+        pause_when_taken_off: null,
+        auto_power_off: null,
+        touch_panel_enabled: null,
+        sidetone_enabled: null,
+      }),
+      sidetone_enabled: enabled,
+    };
     return { ...this.mockState.system };
   }
 
   async setMultipointEnabled(enabled: boolean): Promise<MultipointState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("set_multipoint_enabled", { enabled });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("set_multipoint_enabled", { enabled });
     const mp = this.mockState.multipoint ?? { enabled: null, devices: [] };
     mp.enabled = enabled;
     this.mockState.multipoint = mp;
@@ -225,9 +263,7 @@ export class Xm6ApiClient {
   }
 
   async switchMultipointDevice(address: string): Promise<MultipointState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("switch_multipoint_device", { address });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("switch_multipoint_device", { address });
     const mp = this.mockState.multipoint ?? { enabled: true, devices: [] };
     mp.devices = mp.devices.map((d) => ({
       ...d,
@@ -239,9 +275,7 @@ export class Xm6ApiClient {
   }
 
   async disconnectMultipointDevice(address: string): Promise<MultipointState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("disconnect_multipoint_device", { address });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("disconnect_multipoint_device", { address });
     const mp = this.mockState.multipoint ?? { enabled: true, devices: [] };
     mp.devices = mp.devices.map((d) =>
       d.address === address ? { ...d, connected: false, active_playback: false } : d
@@ -251,16 +285,12 @@ export class Xm6ApiClient {
   }
 
   async listProfiles(): Promise<Profile[]> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("list_profiles");
-    }
+    if (isTauriRuntime()) return this.invokeTauri("list_profiles");
     return structuredClone(this.mockProfiles);
   }
 
   async saveCurrentProfile(name: string, description: string | null): Promise<Profile> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("save_current_profile", { name, description });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("save_current_profile", { name, description });
     const p: Profile = {
       schema_version: 1,
       name,
@@ -277,11 +307,9 @@ export class Xm6ApiClient {
   }
 
   async applyProfile(name: string): Promise<DeviceState> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("apply_profile", { name });
-    }
+    if (isTauriRuntime()) return this.invokeTauri("apply_profile", { name });
     const p = this.mockProfiles.find((x) => x.name === name);
-    if (!p) throw new Error(`Perfil '${name}' no encontrado`);
+    if (!p) throw new Xm6ApiError("apply_profile", `Perfil '${name}' no encontrado`);
     if (p.noise_control) this.mockState.noise_control = { ...p.noise_control };
     if (p.eq) this.mockState.eq = structuredClone(p.eq);
     if (p.dsee) this.mockState.dsee = p.dsee;
@@ -304,25 +332,24 @@ export class Xm6ApiClient {
   }
 
   async importProfileJson(json: string): Promise<Profile> {
-    if (isTauriRuntime()) {
-      return this.invokeTauri("import_profile_json", { json });
+    if (isTauriRuntime()) return this.invokeTauri("import_profile_json", { json });
+    let parsed: Profile;
+    try {
+      parsed = JSON.parse(json) as Profile;
+    } catch {
+      throw new Xm6ApiError("import_profile_json", "El texto introducido no es un JSON válido.");
     }
-    const parsed = JSON.parse(json) as Profile;
     if (parsed.schema_version !== 1 || !parsed.name) {
-      throw new Error("Perfil JSON inválido (se requiere schema_version: 1 y name)");
+      throw new Xm6ApiError("import_profile_json", "Se requiere schema_version: 1 y un campo name.");
     }
     this.mockProfiles = [parsed, ...this.mockProfiles.filter((p) => p.name !== parsed.name)];
     return parsed;
   }
 
+  /** Suscribe la ventana a actualizaciones emitidas desde la bandeja del sistema en escritorio. */
   async listenBackendEvents(onState: (state: DeviceState) => void): Promise<() => void> {
-    if (!isTauriRuntime()) {
-      return () => {};
-    }
+    if (!isTauriRuntime()) return () => {};
     const { listen } = await import("@tauri-apps/api/event");
-    const unlisten = await listen<DeviceState>("xm6-state-updated", (event) => {
-      onState(event.payload);
-    });
-    return unlisten;
+    return listen<DeviceState>("xm6-state-updated", (event) => onState(event.payload));
   }
 }
