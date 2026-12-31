@@ -1,7 +1,13 @@
+import NumberFlow from "@number-flow/react";
 import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
 import { Check, Pencil, RotateCcw, Sliders } from "lucide-react";
 import { buildEqCurveSvg } from "../eq_svg";
+import {
+  MOTION_TRANSITION,
+  NUMBER_FLOW_OPACITY_TIMING,
+  NUMBER_FLOW_TIMING,
+} from "../lib/motion";
 import type { AppStore } from "../state/store";
 import {
   EQ_BAND_LABELS,
@@ -134,7 +140,7 @@ export function EqualizerView({
     <motion.section
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+      transition={MOTION_TRANSITION}
       className="card"
     >
       <div className="card-head">
@@ -232,7 +238,13 @@ export function EqualizerView({
                     color: valueColor,
                   }}
                 >
-                  {db > 0 ? `+${db}` : db}
+                  <NumberFlow
+                    value={db}
+                    format={{ signDisplay: "exceptZero" }}
+                    transformTiming={NUMBER_FLOW_TIMING}
+                    spinTiming={NUMBER_FLOW_TIMING}
+                    opacityTiming={NUMBER_FLOW_OPACITY_TIMING}
+                  />
                 </span>
                 <div className="eq-fader-wrap">
                   <input

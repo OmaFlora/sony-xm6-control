@@ -1,3 +1,4 @@
+import NumberFlow from "@number-flow/react";
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -12,6 +13,11 @@ import {
 } from "lucide-react";
 import { M3Switch } from "../components/Primitives";
 import { classifyLogLine, filterLogLines } from "../lib/helpers";
+import {
+  MOTION_TRANSITION,
+  NUMBER_FLOW_OPACITY_TIMING,
+  NUMBER_FLOW_TIMING,
+} from "../lib/motion";
 import { type AppStore, useAppStore } from "../state/store";
 import type { LogFilterKind } from "../types";
 
@@ -89,7 +95,7 @@ export function MonitorView({ store }: { store: AppStore }) {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+      transition={MOTION_TRANSITION}
       style={{ display: "flex", flexDirection: "column", gap: 16 }}
     >
       <section className="card">
@@ -111,7 +117,7 @@ export function MonitorView({ store }: { store: AppStore }) {
                   ? "var(--md-on-ok-container)"
                   : "var(--md-on-surface-variant)",
                 flexShrink: 0,
-                transition: "background-color 220ms ease, color 220ms ease",
+                transition: "background-color 400ms ease, color 400ms ease",
               }}
             >
               <FileText size={20} />
@@ -127,9 +133,14 @@ export function MonitorView({ store }: { store: AppStore }) {
           <span
             className={`pill ${debugLogsEnabled ? "pill-ok" : "pill-muted"} tabular`}
           >
-            {debugLogsEnabled
-              ? `Activo · ${allEntries.length} líneas`
-              : `Inactivo · ${allEntries.length} líneas`}
+            <span>{debugLogsEnabled ? "Activo ·" : "Inactivo ·"}</span>
+            <NumberFlow
+              value={allEntries.length}
+              suffix=" líneas"
+              transformTiming={NUMBER_FLOW_TIMING}
+              spinTiming={NUMBER_FLOW_TIMING}
+              opacityTiming={NUMBER_FLOW_OPACITY_TIMING}
+            />
           </span>
         </div>
 

@@ -1,3 +1,4 @@
+import NumberFlow from "@number-flow/react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -13,6 +14,11 @@ import {
   Wand2,
 } from "lucide-react";
 import { HeadphoneHeroStage, M3Switch } from "../components/Primitives";
+import {
+  MOTION_TRANSITION,
+  NUMBER_FLOW_OPACITY_TIMING,
+  NUMBER_FLOW_TIMING,
+} from "../lib/motion";
 import { type AppStore, useAppStore } from "../state/store";
 import type {
   AdaptiveSensitivity,
@@ -117,7 +123,7 @@ export function NoiseControlView({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+      transition={MOTION_TRANSITION}
       style={{ display: "flex", flexDirection: "column", gap: 16 }}
     >
       <HeadphoneHeroStage
@@ -174,7 +180,7 @@ export function NoiseControlView({
                 background: activeModeBadge.bg,
                 color: activeModeBadge.fg,
                 flexShrink: 0,
-                transition: "background-color 220ms ease, color 220ms ease",
+                transition: "background-color 400ms ease, color 400ms ease",
               }}
             >
               <ActiveModeIcon size={20} />
@@ -217,7 +223,7 @@ export function NoiseControlView({
                   <motion.span
                     layoutId="nc-mode-pill"
                     className="seg-pill-bg"
-                    transition={{ type: "spring", stiffness: 430, damping: 32 }}
+                    transition={MOTION_TRANSITION}
                   />
                 )}
                 <Icon size={16} aria-hidden="true" />
@@ -234,7 +240,7 @@ export function NoiseControlView({
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+              transition={MOTION_TRANSITION}
               style={{ overflow: "hidden" }}
             >
               <div className="subcard">
@@ -251,7 +257,12 @@ export function NoiseControlView({
                     className="mono tabular metric-big"
                     style={{ color: "var(--md-primary)" }}
                   >
-                    {localAmbient}
+                    <NumberFlow
+                      value={localAmbient}
+                      transformTiming={NUMBER_FLOW_TIMING}
+                      spinTiming={NUMBER_FLOW_TIMING}
+                      opacityTiming={NUMBER_FLOW_OPACITY_TIMING}
+                    />
                     <span className="metric-unit"> / 20</span>
                   </div>
                 </div>

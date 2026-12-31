@@ -18,9 +18,9 @@
   /* Tamaño mínimo táctil (se amplía a 48px en pantallas táctiles/móviles) */
   --xm6-touch-min: 42px;
 
-  /* Curvas y tiempos de transición */
-  --xm6-motion-fast: 150ms;
-  --xm6-motion-base: 240ms;
+  /* Curvas y tiempos de transición unificados a 400ms */
+  --xm6-motion-fast: 400ms;
+  --xm6-motion-base: 400ms;
   --xm6-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 

@@ -1,3 +1,4 @@
+import NumberFlow from "@number-flow/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -19,6 +20,11 @@ import {
   Zap,
 } from "lucide-react";
 import { describeConnection, getBatteryTone } from "../lib/helpers";
+import {
+  MOTION_TRANSITION,
+  NUMBER_FLOW_OPACITY_TIMING,
+  NUMBER_FLOW_TIMING,
+} from "../lib/motion";
 import { useAppStore, type AppStore, type ToastMessage } from "../state/store";
 import { COLOR_SEEDS, useTheme, type ThemeController } from "../theme/theme";
 import type {
@@ -29,7 +35,7 @@ import type {
   ThemeMode,
 } from "../types";
 
-/** Interruptor táctil Material 3 con animación de resorte y marca de verificación Lucide. */
+/** Interruptor táctil Material 3 con animación de 400ms y marca de verificación Lucide. */
 export function M3Switch({
   checked,
   onChange,
@@ -61,7 +67,7 @@ export function M3Switch({
           height: checked ? 24 : 16,
           backgroundColor: checked ? "var(--md-on-primary)" : "var(--md-outline)",
         }}
-        transition={{ type: "spring", stiffness: 540, damping: 32 }}
+        transition={MOTION_TRANSITION}
       >
         <AnimatePresence initial={false}>
           {checked && (
@@ -70,7 +76,7 @@ export function M3Switch({
               initial={{ opacity: 0, scale: 0.5 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.5 }}
-              transition={{ duration: 0.14 }}
+              transition={MOTION_TRANSITION}
               style={{ display: "inline-flex" }}
             >
               <Check size={14} strokeWidth={3} aria-hidden="true" />
@@ -82,7 +88,7 @@ export function M3Switch({
   );
 }
 
-/** Insignia compacta de batería con tono semántico e icono Lucide dinámico. */
+/** Insignia compacta de batería con tono semántico, icono Lucide y número animado con NumberFlow (400ms). */
 export function BatteryChip({ battery }: { battery: BatteryState | null | undefined }) {
   const tone = getBatteryTone(battery);
   const level = battery ? Math.max(0, Math.min(100, Math.round(battery.level))) : null;
@@ -113,12 +119,22 @@ export function BatteryChip({ battery }: { battery: BatteryState | null | undefi
       }
     >
       {renderIcon()}
-      <span>{level !== null ? `${level}%` : "--%"}</span>
+      {level !== null ? (
+        <NumberFlow
+          value={level}
+          suffix="%"
+          transformTiming={NUMBER_FLOW_TIMING}
+          spinTiming={NUMBER_FLOW_TIMING}
+          opacityTiming={NUMBER_FLOW_OPACITY_TIMING}
+        />
+      ) : (
+        <span>--%</span>
+      )}
     </span>
   );
 }
 
-/** Medidor circular SVG animado de batería con porcentaje tabular e indicador de carga. */
+/** Medidor circular SVG animado de batería (400ms) con porcentaje tabular NumberFlow e indicador de carga. */
 export function BatteryRing({
   battery,
   size = 86,
@@ -172,7 +188,7 @@ export function BatteryRing({
           strokeDasharray={circumference}
           initial={false}
           animate={{ strokeDashoffset: dashOffset }}
-          transition={{ type: "spring", stiffness: 120, damping: 20 }}
+          transition={MOTION_TRANSITION}
         />
       </svg>
       <div className="battery-ring-center">
@@ -180,7 +196,17 @@ export function BatteryRing({
           className="battery-ring-value tabular"
           style={{ fontSize: size < 76 ? 14 : 17 }}
         >
-          {level !== null ? `${level}%` : "--"}
+          {level !== null ? (
+            <NumberFlow
+              value={level}
+              suffix="%"
+              transformTiming={NUMBER_FLOW_TIMING}
+              spinTiming={NUMBER_FLOW_TIMING}
+              opacityTiming={NUMBER_FLOW_OPACITY_TIMING}
+            />
+          ) : (
+            "--"
+          )}
         </span>
         <span className="battery-ring-sub">
           {battery?.charging ? (
@@ -297,7 +323,7 @@ export function StatusBanners({ store }: { store: AppStore }) {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
+            transition={MOTION_TRANSITION}
           >
             <div className="status-banner-text">
               <AlertTriangle size={18} strokeWidth={2.2} aria-hidden="true" style={{ flexShrink: 0 }} />
@@ -332,7 +358,7 @@ export function StatusBanners({ store }: { store: AppStore }) {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
+            transition={MOTION_TRANSITION}
           >
             <div className="status-banner-text">
               <BluetoothOff size={18} strokeWidth={2.2} aria-hidden="true" style={{ flexShrink: 0 }} />
@@ -361,7 +387,7 @@ export function StatusBanners({ store }: { store: AppStore }) {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
+            transition={MOTION_TRANSITION}
           >
             <div className="status-banner-text">
               <Cpu size={18} strokeWidth={2.1} aria-hidden="true" style={{ flexShrink: 0, color: "var(--md-primary)" }} />
@@ -484,7 +510,7 @@ export function HeadphoneHeroStage({
       data-mode={mode}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+      transition={MOTION_TRANSITION}
       aria-label="Resumen del audífono Sony WH-1000XM6"
     >
       <div className="hero-grid">
@@ -508,7 +534,14 @@ export function HeadphoneHeroStage({
             <div className="hero-ambient-readout">
               <span className="pill pill-secondary tabular">
                 <Volume2 size={13} aria-hidden="true" />
-                <span>Nivel Ambiente {nc.ambient_level} / 20</span>
+                <span>Nivel Ambiente</span>
+                <NumberFlow
+                  value={nc.ambient_level}
+                  suffix=" / 20"
+                  transformTiming={NUMBER_FLOW_TIMING}
+                  spinTiming={NUMBER_FLOW_TIMING}
+                  opacityTiming={NUMBER_FLOW_OPACITY_TIMING}
+                />
               </span>
               {nc.focus_on_voice && (
                 <span className="pill pill-primary">Enfoque en Voz</span>
@@ -565,7 +598,7 @@ export function HeadphoneHeroStage({
   );
 }
 
-/** Superposición animada de notificaciones breves (éxito o error). */
+/** Superposición animada (400ms) de notificaciones breves (éxito o error). */
 export function ToastHost({ toast }: { toast: ToastMessage | null }) {
   return (
     <AnimatePresence>
@@ -578,7 +611,7 @@ export function ToastHost({ toast }: { toast: ToastMessage | null }) {
           initial={{ opacity: 0, y: 18, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 14, scale: 0.96 }}
-          transition={{ type: "spring", stiffness: 460, damping: 32 }}
+          transition={MOTION_TRANSITION}
         >
           {toast.isError ? (
             <AlertCircle size={17} strokeWidth={2.2} aria-hidden="true" style={{ flexShrink: 0 }} />
