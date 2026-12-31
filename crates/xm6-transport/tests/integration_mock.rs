@@ -180,6 +180,7 @@ fn send_and_expect_subtype_disambiguates_shared_system_opcode() {
     client.transport_mut().push_notification(vec![
         opcode::SYSTEM_RET_PARAM,
         subtype::SYSTEM_SPEAK_TO_CHAT,
+        0x00,
         0x01,
     ]);
 

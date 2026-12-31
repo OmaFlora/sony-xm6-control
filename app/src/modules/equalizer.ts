@@ -12,11 +12,55 @@ import {
 
 let eqSendTimer: number | undefined;
 
+const XM6_DEFAULT_PRESETS: readonly EqPresetId[] = [
+  "off",
+  "heavy",
+  "clear",
+  "hard",
+  "soft",
+  "custom",
+  "custom1",
+  "custom2",
+];
+
+function eqPresetKey(id: EqPresetId): string {
+  return typeof id === "string" ? id : `unknown:${id.unknown}`;
+}
+
+/** Devuelve los presets reportados por el auricular (o los 8 presets oficiales del WH-1000XM6). */
+function resolveSupportedPresets(st: DeviceState, activePreset: EqPresetId): Array<{
+  id: EqPresetId;
+  label: string;
+  editable: boolean;
+}> {
+  const reported = st.eq_capabilities?.presets;
+  const source: readonly EqPresetId[] =
+    reported && reported.length > 0 ? reported : XM6_DEFAULT_PRESETS;
+
+  const byKey = new Map(EQ_PRESET_CATALOG.map((p) => [eqPresetKey(p.id), p]));
+  const seen = new Set<string>();
+  const list: Array<{ id: EqPresetId; label: string; editable: boolean }> = [];
+
+  for (const id of [...source, activePreset]) {
+    const key = eqPresetKey(id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const known = byKey.get(key);
+    if (known) {
+      list.push(known);
+    } else if (typeof id === "string") {
+      list.push({ id, label: formatEqPresetLabel(id), editable: isEditablePreset(id) });
+    }
+  }
+  return list;
+}
+
 /** Renderiza la vista del ecualizador de 10 bandas con curva SVG y presets. */
 export function renderEqView(st: DeviceState): string {
   const eq = st.eq ?? { preset: "custom" as EqPresetId, bands_db: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
   const bands = eq.bands_db.length === 10 ? eq.bands_db : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   const editable = isEditablePreset(eq.preset);
+  const presets = resolveSupportedPresets(st, eq.preset);
 
   return `
     <section class="card view-animate">
@@ -58,14 +102,16 @@ export function renderEqView(st: DeviceState): string {
       </div>
 
       <div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">
-        <span class="muted" style="font-size:13px; font-weight:600;">Presets disponibles</span>
+        <span class="muted" style="font-size:13px; font-weight:600;">Presets soportados por el auricular</span>
         <div class="chips">
-          ${EQ_PRESET_CATALOG.map(
-            (p) => `
-            <button type="button" class="chip state-layer ${p.id === eq.preset ? "active" : ""}" data-eq-preset="${p.id}">
-              ${p.id === eq.preset ? ICONS.check : ""} ${p.label}${p.editable ? " ✎" : ""}
+          ${presets
+            .map(
+              (p) => `
+            <button type="button" class="chip state-layer ${eqPresetKey(p.id) === eqPresetKey(eq.preset) ? "active" : ""}" data-eq-preset="${typeof p.id === "string" ? p.id : ""}">
+              ${eqPresetKey(p.id) === eqPresetKey(eq.preset) ? ICONS.check : ""} ${escapeHtml(p.label)}${p.editable ? " ✎" : ""}
             </button>`
-          ).join("")}
+            )
+            .join("")}
         </div>
       </div>
     </section>`;

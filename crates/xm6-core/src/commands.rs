@@ -116,19 +116,15 @@ pub mod opcode {
     pub const SYSTEM_NTFY_EXT_PARAM: u8 = 0xFD;
 }
 
-/// Opcodes de Tabla 2 (`DataMdrNo2`, `0x0E`) para gestión Multipoint.
-///
-/// > **\[No verificado en hardware real\]**: los códigos `0x36..=0x39` y el layout de direcciones
-/// > MAC en ASCII están validados contra el simulador local y pendientes de confirmación en un
-/// > WH-1000XM6 físico.
+/// Opcodes de Tabla 2 (`DataMdrNo2`, `0x0E`) para gestión Multipoint (`PERI_*` de Sony MDR v2).
 pub mod table2_opcode {
-    /// Solicita la lista de dispositivos Multipoint (`0x36`) — `[No verificado en hardware real]`.
+    /// Solicita la lista de dispositivos Multipoint (`0x36`, `PERI_GET_PARAM`).
     pub const MULTIPOINT_GET_DEVICES: u8 = 0x36;
-    /// Respuesta con la lista de dispositivos Multipoint (`0x37`) — `[No verificado en hardware real]`.
+    /// Respuesta con la lista de dispositivos Multipoint (`0x37`, `PERI_RET_PARAM`).
     pub const MULTIPOINT_RET_DEVICES: u8 = 0x37;
-    /// Ejecuta acción (`switch` o `disconnect`) sobre un host Multipoint (`0x38`) — `[No verificado en hardware real]`.
-    pub const MULTIPOINT_SET_DEVICE: u8 = 0x38;
-    /// Notificación asíncrona de lista de dispositivos Multipoint (`0x39`) — `[No verificado en hardware real]`.
+    /// Ejecuta acción Multipoint extendida (`0x3C`, `PERI_SET_EXTENDED_PARAM`: switch / disconnect).
+    pub const MULTIPOINT_SET_DEVICE: u8 = 0x3C;
+    /// Notificación asíncrona de lista de dispositivos Multipoint (`0x39`, `PERI_NTFY_PARAM`).
     pub const MULTIPOINT_NTFY_DEVICES: u8 = 0x39;
 }
 
@@ -157,21 +153,25 @@ pub mod subtype {
     /// Subtipo de Speak-to-Chat (`0x0C`).
     pub const SYSTEM_SPEAK_TO_CHAT: u8 = 0x0C;
 
-    // System Ext slots (`0xD6..0xD9`) — [No verificado en hardware real]
-    /// Slot del panel táctil derecho (`0x01`) — `[No verificado en hardware real]`.
-    pub const SLOT_TOUCH_PANEL: u8 = 0x01;
-    /// Slot de sidetone en llamadas (`0x02`) — `[No verificado en hardware real]`.
-    pub const SLOT_SIDETONE: u8 = 0x02;
-    /// Slot de activación de Multipoint (`0x03`) — `[No verificado en hardware real]`.
-    pub const SLOT_MULTIPOINT_MODE: u8 = 0x03;
+    // General Setting slots (`0xD6..0xD9`) verificados en WH-1000XM6 (firmware 3.1.5)
+    /// Slot de sidetone en llamadas en WH-1000XM6 (`0xD1`, `SIDETONE_SETTING`).
+    pub const SLOT_SIDETONE: u8 = 0xD1;
+    /// Slot de activación de Multipoint en WH-1000XM6 (`0xD2`, `MULTIPOINT_SETTING`).
+    pub const SLOT_MULTIPOINT_MODE: u8 = 0xD2;
+    /// Slot del panel táctil derecho en WH-1000XM6 (`0xD3`, `TOUCH_PANEL_SETTING`).
+    pub const SLOT_TOUCH_PANEL: u8 = 0xD3;
 
-    // Table 2 Multipoint actions — [No verificado en hardware real]
-    /// Subtipo de listado de dispositivos Multipoint (`0x01`) — `[No verificado en hardware real]`.
-    pub const MULTIPOINT_DEVICE_LIST: u8 = 0x01;
-    /// Acción para cambiar reproducción activa a un host (`0x01`) — `[No verificado en hardware real]`.
+    // Table 2 Peripheral / Multipoint (`DataMdrNo2`, `0x0E`)
+    /// Subtipo Classic BT sin Class-of-Device (`0x00`, `PAIRING_DEVICE_MANAGEMENT_CLASSIC_BT`).
+    pub const MULTIPOINT_DEVICE_LIST_CLASSIC: u8 = 0x00;
+    /// Subtipo de cambio de fuente activa (`0x01`, `SOURCE_SWITCH_CONTROL`).
     pub const MULTIPOINT_ACTION_SWITCH: u8 = 0x01;
-    /// Acción para desconectar un host Multipoint (`0x02`) — `[No verificado en hardware real]`.
+    /// Subtipo de listado/desconexión con Class-of-Device (`0x02`, `PAIRING_DEVICE_MANAGEMENT_WITH_BLUETOOTH_CLASS_OF_DEVICE`).
+    pub const MULTIPOINT_DEVICE_LIST: u8 = 0x02;
+    /// Código lógico de desconexión usado por [`super::build_set_multipoint_device_action`] (traducido a `0x3C 0x02 0x00 <mac>`).
     pub const MULTIPOINT_ACTION_DISCONNECT: u8 = 0x02;
+    /// `ConnectivityActionType::DISCONNECT` (`0x00`) en `PERI_SET_EXTENDED_PARAM`.
+    pub const MULTIPOINT_CONNECTIVITY_DISCONNECT: u8 = 0x00;
 }
 
 /// Valida en un único punto la longitud mínima, el opcode permitido y el subtipo opcional de un payload.
@@ -521,6 +521,22 @@ pub fn parse_dsee(payload: &[u8]) -> Result<DseeMode> {
     Ok(DseeMode::from_wire(payload[2]))
 }
 
+/// Convierte un booleano de ajuste Sony MDR v2 (`OnOffSettingValue`: `0x00 = ON`, `0x01 = OFF`).
+#[inline]
+fn on_off_to_wire(enabled: bool) -> u8 {
+    if enabled {
+        0x00
+    } else {
+        0x01
+    }
+}
+
+/// Decodifica un byte `OnOffSettingValue` de Sony MDR v2 (`0x00 = ON`, `0x01 = OFF`).
+#[inline]
+fn on_off_from_wire(value: u8) -> bool {
+    value == 0x00
+}
+
 // --- Speak-to-Chat (`0xF6..0xFD 0x0C`) ---
 
 /// Construye la consulta del interruptor Speak-to-Chat (`[0xF6, 0x0C]`).
@@ -528,16 +544,17 @@ pub fn build_get_speak_to_chat_enabled() -> Vec<u8> {
     vec![opcode::SYSTEM_GET_PARAM, subtype::SYSTEM_SPEAK_TO_CHAT]
 }
 
-/// Construye el comando de activación/desactivación de Speak-to-Chat (`[0xF8, 0x0C, 0|1]`).
+/// Construye el comando de activación/desactivación de Speak-to-Chat (`[0xF8, 0x0C, 0x00=ON|0x01=OFF, 0x01]`).
 pub fn build_set_speak_to_chat_enabled(enabled: bool) -> Vec<u8> {
     vec![
         opcode::SYSTEM_SET_PARAM,
         subtype::SYSTEM_SPEAK_TO_CHAT,
-        u8::from(enabled),
+        on_off_to_wire(enabled),
+        0x01,
     ]
 }
 
-/// Decodifica respuesta (`0xF7 0x0C val`) o notificación (`0xF9 0x0C val`) de Speak-to-Chat.
+/// Decodifica respuesta (`0xF7 0x0C val ...`) o notificación (`0xF9 0x0C val ...`) de Speak-to-Chat.
 pub fn parse_speak_to_chat_enabled(payload: &[u8]) -> Result<bool> {
     validate_header(
         payload,
@@ -546,19 +563,15 @@ pub fn parse_speak_to_chat_enabled(payload: &[u8]) -> Result<bool> {
         Some(subtype::SYSTEM_SPEAK_TO_CHAT),
         "Speak-to-Chat enabled",
     )?;
-    Ok(payload[2] != 0x00)
+    Ok(on_off_from_wire(payload[2]))
 }
 
 /// Construye la consulta de configuración extendida de Speak-to-Chat (`[0xFA, 0x0C]`).
-///
-/// `[No verificado en hardware real]`.
 pub fn build_get_speak_to_chat_config() -> Vec<u8> {
     vec![opcode::SYSTEM_GET_EXT_PARAM, subtype::SYSTEM_SPEAK_TO_CHAT]
 }
 
 /// Construye el comando de sensibilidad y tiempo de cierre de Speak-to-Chat (`[0xFC, 0x0C, sens, timeout]`).
-///
-/// `[No verificado en hardware real]`.
 pub fn build_set_speak_to_chat_config(
     sensitivity: SpeakToChatSensitivity,
     timeout: SpeakToChatTimeout,
@@ -572,8 +585,6 @@ pub fn build_set_speak_to_chat_config(
 }
 
 /// Decodifica respuesta (`0xFB 0x0C sens timeout`) o notificación (`0xFD 0x0C sens timeout`) de Speak-to-Chat.
-///
-/// `[No verificado en hardware real]`.
 pub fn parse_speak_to_chat_config(
     payload: &[u8],
 ) -> Result<(SpeakToChatSensitivity, SpeakToChatTimeout)> {
@@ -597,12 +608,12 @@ pub fn build_get_pause_when_taken_off() -> Vec<u8> {
     vec![opcode::SYSTEM_GET_PARAM, subtype::SYSTEM_PAUSE_WHEN_TAKEN_OFF]
 }
 
-/// Construye el comando de pausa automática al quitarse los auriculares (`[0xF8, 0x01, 0|1]`).
+/// Construye el comando de pausa automática al quitarse los auriculares (`[0xF8, 0x01, 0x00=ON|0x01=OFF]`).
 pub fn build_set_pause_when_taken_off(enabled: bool) -> Vec<u8> {
     vec![
         opcode::SYSTEM_SET_PARAM,
         subtype::SYSTEM_PAUSE_WHEN_TAKEN_OFF,
-        u8::from(enabled),
+        on_off_to_wire(enabled),
     ]
 }
 
@@ -615,32 +626,26 @@ pub fn parse_pause_when_taken_off(payload: &[u8]) -> Result<bool> {
         Some(subtype::SYSTEM_PAUSE_WHEN_TAKEN_OFF),
         "wear-pause",
     )?;
-    Ok(payload[2] != 0x00)
+    Ok(on_off_from_wire(payload[2]))
 }
 
 /// Construye la consulta de apagado automático (`[0x26, 0x05]`).
-///
-/// `[No verificado en hardware real]`.
 pub fn build_get_auto_power_off() -> Vec<u8> {
     vec![opcode::POWER_GET_PARAM, subtype::POWER_AUTO_OFF]
 }
 
-/// Construye el comando de apagado automático (`[0x28, 0x05, enabled, element_id]`).
-///
-/// `[No verificado en hardware real]`.
+/// Construye el comando de apagado automático (`[0x28, 0x05, primary, secondary]`).
 pub fn build_set_auto_power_off(timeout: AutoPowerOffTimeout) -> Vec<u8> {
-    let (enabled, element_id) = timeout.to_wire();
+    let (primary, secondary) = timeout.to_wire();
     vec![
         opcode::POWER_SET_PARAM,
         subtype::POWER_AUTO_OFF,
-        enabled,
-        element_id,
+        primary,
+        secondary,
     ]
 }
 
-/// Decodifica respuesta (`0x27 0x05 en elem`) o notificación (`0x29 0x05 en elem`) de apagado automático.
-///
-/// `[No verificado en hardware real]`.
+/// Decodifica respuesta (`0x27 0x05 a b`) o notificación (`0x29 0x05 a b`) de apagado automático.
 pub fn parse_auto_power_off(payload: &[u8]) -> Result<AutoPowerOffTimeout> {
     validate_header(
         payload,
@@ -652,23 +657,22 @@ pub fn parse_auto_power_off(payload: &[u8]) -> Result<AutoPowerOffTimeout> {
     Ok(AutoPowerOffTimeout::from_wire(payload[2], payload[3]))
 }
 
-/// Construye la consulta de un slot extendido de sistema (`[0xD6, slot]`: táctil, sidetone o Multipoint).
-///
-/// `[No verificado en hardware real]`.
+/// Construye la consulta de un slot general de sistema (`[0xD6, slot]`: `0xD1` sidetone, `0xD2` Multipoint, `0xD3` táctil).
 pub fn build_get_system_ext_slot(slot: u8) -> Vec<u8> {
     vec![opcode::SYSTEM_EXT_GET_PARAM, slot]
 }
 
-/// Construye el comando SET de un slot extendido de sistema (`[0xD8, slot, 0x00, 0|1]`).
-///
-/// `[No verificado en hardware real]`.
+/// Construye el comando SET de un slot general de sistema (`[0xD8, slot, 0x00, 0x00=ON|0x01=OFF]`).
 pub fn build_set_system_ext_slot(slot: u8, enabled: bool) -> Vec<u8> {
-    vec![opcode::SYSTEM_EXT_SET_PARAM, slot, 0x00, u8::from(enabled)]
+    vec![
+        opcode::SYSTEM_EXT_SET_PARAM,
+        slot,
+        0x00,
+        on_off_to_wire(enabled),
+    ]
 }
 
-/// Decodifica respuesta (`0xD7`) o notificación (`0xD9`) de un slot extendido (`[op, slot, 0x00, bool]`).
-///
-/// `[No verificado en hardware real]`.
+/// Decodifica respuesta (`0xD7`) o notificación (`0xD9`) de un slot general (`[op, slot, 0x00, 0x00=ON|0x01=OFF]`).
 pub fn parse_system_ext_slot(payload: &[u8], expected_slot: u8) -> Result<bool> {
     validate_header(
         payload,
@@ -677,14 +681,12 @@ pub fn parse_system_ext_slot(payload: &[u8], expected_slot: u8) -> Result<bool> 
         Some(expected_slot),
         "system ext slot",
     )?;
-    Ok(payload[3] != 0x00)
+    Ok(on_off_from_wire(payload[3]))
 }
 
 // --- Multipoint Device Management (Table 2 `DataMdrNo2`, `0x0E`) ---
 
-/// Construye la consulta de lista de dispositivos Multipoint en Tabla 2 (`[0x36, 0x01]`).
-///
-/// `[No verificado en hardware real]`.
+/// Construye la consulta de lista de dispositivos Multipoint en Tabla 2 (`[0x36, 0x02]`).
 pub fn build_get_multipoint_devices() -> Vec<u8> {
     vec![
         table2_opcode::MULTIPOINT_GET_DEVICES,
@@ -692,22 +694,35 @@ pub fn build_get_multipoint_devices() -> Vec<u8> {
     ]
 }
 
-/// Construye una acción Multipoint (`switch` = `0x01` o `disconnect` = `0x02`) sobre una MAC Bluetooth.
-///
-/// `[No verificado en hardware real]`: layout `[0x38, action, ASCII "AA:BB:CC:DD:EE:FF"]`.
+/// Construye una acción Multipoint (`switch` o `disconnect`) en Tabla 2 (`0x3C`, `PERI_SET_EXTENDED_PARAM`):
+/// - `switch`: `[0x3C, 0x01, MAC_ASCII(17)]` (`SOURCE_SWITCH_CONTROL`)
+/// - `disconnect`: `[0x3C, 0x02, 0x00, MAC_ASCII(17)]` (`PAIRING_DEVICE_MANAGEMENT_WITH_BLUETOOTH_CLASS_OF_DEVICE` + `DISCONNECT`)
 pub fn build_set_multipoint_device_action(action: u8, address: &str) -> Result<Vec<u8>> {
     let normalized = normalize_mac_ascii(address)?;
-    let mut payload = Vec::with_capacity(2 + normalized.len());
+    let mut payload = Vec::with_capacity(3 + normalized.len());
     payload.push(table2_opcode::MULTIPOINT_SET_DEVICE);
-    payload.push(action);
+    match action {
+        subtype::MULTIPOINT_ACTION_SWITCH => {
+            payload.push(subtype::MULTIPOINT_ACTION_SWITCH);
+        }
+        subtype::MULTIPOINT_ACTION_DISCONNECT => {
+            payload.push(subtype::MULTIPOINT_DEVICE_LIST);
+            payload.push(subtype::MULTIPOINT_CONNECTIVITY_DISCONNECT);
+        }
+        other => {
+            return Err(Xm6Error::InvalidParameter(format!(
+                "unsupported Multipoint action code 0x{other:02X}"
+            )));
+        }
+    }
     payload.extend_from_slice(normalized.as_bytes());
     Ok(payload)
 }
 
-/// Serializa una lista de hosts Multipoint al formato de Tabla 2 (`0x37` / `0x39`), usada por el simulador y tests.
+/// Serializa una lista de hosts Multipoint al formato oficial de Tabla 2 (`0x37 0x02` / `0x39 0x02`).
 ///
-/// `[No verificado en hardware real]`:
-/// `[reply_opcode, 0x01, count, (mac_len, mac_ascii, connected, active_playback, name_len, name_utf8)*]`.
+/// Layout Sony MDR v2 `PeripheralRetParamPairingDeviceManagementWithBluetoothClassOfDevice`:
+/// `[reply_opcode, 0x02, count, (mac_ascii[17], connected_status(u8), cod[3], name_len(u8), name_utf8)*, playback_right_device(u8)]`.
 pub fn encode_multipoint_devices_payload(
     reply_opcode: u8,
     devices: &[MultipointDevice],
@@ -718,24 +733,39 @@ pub fn encode_multipoint_devices_payload(
         subtype::MULTIPOINT_DEVICE_LIST,
         capped.len() as u8,
     ];
+    let mut next_conn_id: u8 = 1;
+    let mut playback_right_id: u8 = 0;
+
     for dev in capped {
-        let mac = dev.address.as_bytes();
-        let mac_len = mac.len().min(u8::MAX as usize);
+        let mac_norm = normalize_mac_ascii(&dev.address)
+            .unwrap_or_else(|_| "00:00:00:00:00:00".to_string());
+        let conn_status = if dev.connected {
+            let id = next_conn_id;
+            next_conn_id = next_conn_id.saturating_add(1);
+            if dev.active_playback {
+                playback_right_id = id;
+            }
+            id
+        } else {
+            0x00
+        };
         let name = dev.name.as_bytes();
         let name_len = name.len().min(u8::MAX as usize);
-        payload.push(mac_len as u8);
-        payload.extend_from_slice(&mac[..mac_len]);
-        payload.push(u8::from(dev.connected));
-        payload.push(u8::from(dev.active_playback));
+
+        payload.extend_from_slice(mac_norm.as_bytes());
+        payload.push(conn_status);
+        payload.extend_from_slice(&[0x00, 0x00, 0x00]); // Bluetooth Class of Device (3 bytes BE)
         payload.push(name_len as u8);
         payload.extend_from_slice(&name[..name_len]);
     }
+    payload.push(playback_right_id);
     payload
 }
 
 /// Decodifica una respuesta (`0x37`) o notificación (`0x39`) de lista de dispositivos Multipoint (Tabla 2).
 ///
-/// `[No verificado en hardware real]`. Valida límites de cada entrada para evitar lecturas truncadas.
+/// Soporta tanto `0x02` (con 3 bytes de `BluetoothClassOfDevice`, usado por WH-1000XM6) como `0x00`
+/// (Classic BT sin Class-of-Device).
 pub fn parse_multipoint_devices(payload: &[u8]) -> Result<Vec<MultipointDevice>> {
     validate_header(
         payload,
@@ -744,31 +774,41 @@ pub fn parse_multipoint_devices(payload: &[u8]) -> Result<Vec<MultipointDevice>>
             table2_opcode::MULTIPOINT_RET_DEVICES,
             table2_opcode::MULTIPOINT_NTFY_DEVICES,
         ],
-        Some(subtype::MULTIPOINT_DEVICE_LIST),
+        None,
         "Table 2 Multipoint devices",
     )?;
 
+    let subtype_byte = payload[1];
+    let has_cod = match subtype_byte {
+        subtype::MULTIPOINT_DEVICE_LIST => true,
+        subtype::MULTIPOINT_DEVICE_LIST_CLASSIC => false,
+        other => {
+            return Err(Xm6Error::UnexpectedResponse(format!(
+                "unexpected Table 2 Multipoint subtype 0x{other:02X}"
+            )));
+        }
+    };
+
     let count = payload[2] as usize;
-    let mut devices = Vec::with_capacity(count);
+    let mut raw_entries: Vec<(String, u8, String)> = Vec::with_capacity(count);
     let mut idx = 3;
+    let cod_len = if has_cod { 3 } else { 0 };
 
     for _ in 0..count {
-        if idx >= payload.len() {
-            break;
-        }
-        let mac_len = payload[idx] as usize;
-        idx += 1;
-        if idx + mac_len + 3 > payload.len() {
+        // Cada entrada: 17 bytes MAC ASCII + 1 byte connectedStatus + cod_len + 1 byte name_len.
+        if idx + 17 + 1 + cod_len + 1 > payload.len() {
             return Err(Xm6Error::UnexpectedResponse(
                 "truncated Multipoint device entry".into(),
             ));
         }
-        let address = String::from_utf8_lossy(&payload[idx..idx + mac_len]).to_string();
-        idx += mac_len;
-        let connected = payload[idx] != 0x00;
-        let active_playback = payload[idx + 1] != 0x00;
-        let name_len = payload[idx + 2] as usize;
-        idx += 3;
+        let address = String::from_utf8_lossy(&payload[idx..idx + 17])
+            .trim()
+            .to_ascii_uppercase();
+        idx += 17;
+        let connected_status = payload[idx];
+        idx += 1 + cod_len;
+        let name_len = payload[idx] as usize;
+        idx += 1;
         if idx + name_len > payload.len() {
             return Err(Xm6Error::UnexpectedResponse(
                 "truncated Multipoint device name".into(),
@@ -776,14 +816,19 @@ pub fn parse_multipoint_devices(payload: &[u8]) -> Result<Vec<MultipointDevice>>
         }
         let name = String::from_utf8_lossy(&payload[idx..idx + name_len]).to_string();
         idx += name_len;
+        raw_entries.push((address, connected_status, name));
+    }
 
-        devices.push(MultipointDevice {
+    let playback_right_id = payload.get(idx).copied().unwrap_or(0);
+    let devices = raw_entries
+        .into_iter()
+        .map(|(address, status, name)| MultipointDevice {
             address,
             name,
-            connected,
-            active_playback,
-        });
-    }
+            connected: status != 0x00,
+            active_playback: status != 0x00 && status == playback_right_id,
+        })
+        .collect();
 
     Ok(devices)
 }
@@ -996,11 +1041,11 @@ mod tests {
         assert_eq!(parse_dsee(&[0xE9, 0x01, 0x00]).unwrap(), DseeMode::Off);
     }
 
-    /// Verifica codificación y decodificación de Speak-to-Chat (interruptor y configuración).
+    /// Verifica codificación y decodificación de Speak-to-Chat (interruptor 4B invertido y configuración).
     #[test]
     fn encode_and_decode_speak_to_chat() {
         let mut en_payload = build_set_speak_to_chat_enabled(true);
-        assert_eq!(en_payload, vec![0xF8, 0x0C, 0x01]);
+        assert_eq!(en_payload, vec![0xF8, 0x0C, 0x00, 0x01]);
         en_payload[0] = opcode::SYSTEM_RET_PARAM;
         assert!(parse_speak_to_chat_enabled(&en_payload).unwrap());
 
@@ -1013,29 +1058,29 @@ mod tests {
         assert_eq!(timeout, SpeakToChatTimeout::Long);
     }
 
-    /// Verifica codificación y decodificación de ajustes de sistema (wear-pause, auto-off y slots).
+    /// Verifica codificación y decodificación de ajustes de sistema (wear-pause, auto-off y slots XM6).
     #[test]
     fn encode_and_decode_system_settings() {
         let mut wear = build_set_pause_when_taken_off(false);
-        assert_eq!(wear, vec![0xF8, 0x01, 0x00]);
+        assert_eq!(wear, vec![0xF8, 0x01, 0x01]);
         wear[0] = opcode::SYSTEM_RET_PARAM;
         assert!(!parse_pause_when_taken_off(&wear).unwrap());
 
-        let mut apo = build_set_auto_power_off(AutoPowerOffTimeout::After30Min);
-        assert_eq!(apo, vec![0x28, 0x05, 0x01, 0x01]);
+        let mut apo = build_set_auto_power_off(AutoPowerOffTimeout::WhenTakenOff);
+        assert_eq!(apo, vec![0x28, 0x05, 0x10, 0x00]);
         apo[0] = opcode::POWER_RET_PARAM;
         assert_eq!(
             parse_auto_power_off(&apo).unwrap(),
-            AutoPowerOffTimeout::After30Min
+            AutoPowerOffTimeout::WhenTakenOff
         );
 
         let mut touch = build_set_system_ext_slot(subtype::SLOT_TOUCH_PANEL, true);
-        assert_eq!(touch, vec![0xD8, 0x01, 0x00, 0x01]);
+        assert_eq!(touch, vec![0xD8, 0xD3, 0x00, 0x00]);
         touch[0] = opcode::SYSTEM_EXT_RET_PARAM;
         assert!(parse_system_ext_slot(&touch, subtype::SLOT_TOUCH_PANEL).unwrap());
     }
 
-    /// Verifica serialización/parseo de lista Multipoint y normalización de MAC en acciones Tabla 2.
+    /// Verifica serialización/parseo de lista Multipoint y normalización de MAC en acciones Tabla 2 (`0x3C`).
     #[test]
     fn encode_and_decode_table2_multipoint_devices() {
         let devices = vec![
@@ -1062,8 +1107,16 @@ mod tests {
             "aa:bb:cc:dd:ee:ff",
         )
         .unwrap();
-        assert_eq!(&switch[..2], &[0x38, 0x01]);
+        assert_eq!(&switch[..2], &[0x3C, 0x01]);
         assert_eq!(&switch[2..], b"AA:BB:CC:DD:EE:FF");
+
+        let disconnect = build_set_multipoint_device_action(
+            subtype::MULTIPOINT_ACTION_DISCONNECT,
+            "aa:bb:cc:dd:ee:ff",
+        )
+        .unwrap();
+        assert_eq!(&disconnect[..3], &[0x3C, 0x02, 0x00]);
+        assert_eq!(&disconnect[3..], b"AA:BB:CC:DD:EE:FF");
     }
 
     /// Comprueba el despacho de eventos en `decode_event` y validación de direcciones MAC.
@@ -1077,7 +1130,7 @@ mod tests {
         assert!(normalize_mac_ascii("GG:BB:CC:11:22:33").is_err());
 
         assert_eq!(
-            decode_event(DataType::DataMdr, &[opcode::SYSTEM_EXT_NTFY_PARAM, subtype::SLOT_SIDETONE, 0x00, 0x01]),
+            decode_event(DataType::DataMdr, &[opcode::SYSTEM_EXT_NTFY_PARAM, subtype::SLOT_SIDETONE, 0x00, 0x00]),
             ProtocolEvent::Sidetone(true)
         );
         assert_eq!(

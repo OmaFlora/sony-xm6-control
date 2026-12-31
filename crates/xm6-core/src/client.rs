@@ -23,8 +23,8 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Tiempo máximo de espera por defecto para recibir un ACK o una respuesta de comando (3 s).
-pub const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(3);
+/// Tiempo máximo de espera por defecto para recibir un ACK o una respuesta de comando (1.5 s).
+pub const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// Filtro de respuesta esperada en intercambios solicitud/respuesta Stop-and-Wait.
 #[derive(Clone, Copy)]
@@ -268,6 +268,9 @@ impl<T: BluetoothTransport> Xm6Client<T> {
     /// Cambia el preset de ecualizador activo sin modificar bandas personalizadas y devuelve el estado leído.
     pub fn set_eq_preset(&mut self, preset: EqPreset) -> Result<EqState> {
         self.send_command_ack_only(DataType::DataMdr, commands::build_set_eq_preset(preset))?;
+        if let Some(confirmed) = self.wait_for_eq_notify(Duration::from_millis(160))? {
+            return Ok(confirmed);
+        }
         self.get_eq()
     }
 
@@ -275,7 +278,53 @@ impl<T: BluetoothTransport> Xm6Client<T> {
     pub fn set_eq_bands(&mut self, preset: EqPreset, bands_db: &[i8; 10]) -> Result<EqState> {
         let payload = commands::build_set_eq_bands(preset, bands_db)?;
         self.send_command_ack_only(DataType::DataMdr, payload)?;
+        if let Some(confirmed) = self.wait_for_eq_notify(Duration::from_millis(160))? {
+            return Ok(confirmed);
+        }
         self.get_eq()
+    }
+
+    /// Espera brevemente una notificación `0x59 0x00` (`EQ_NTFY_PARAM`) ya encolada o entrante.
+    fn wait_for_eq_notify(&mut self, wait_window: Duration) -> Result<Option<EqState>> {
+        let mut latest_queued = None;
+        let mut remaining_events = VecDeque::with_capacity(self.pending_events.len());
+        while let Some(ev) = self.pending_events.pop_front() {
+            if let ProtocolEvent::Eq(eq) = ev {
+                latest_queued = Some(eq);
+            } else {
+                remaining_events.push_back(ev);
+            }
+        }
+        self.pending_events = remaining_events;
+        if let Some(eq) = latest_queued {
+            return Ok(Some(eq));
+        }
+
+        let deadline = Instant::now() + wait_window;
+        while Instant::now() < deadline {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match self.read_next_frame(remaining) {
+                Ok(frame) => {
+                    if frame.data_type == DataType::Ack {
+                        self.tx_seq = frame.seq & 0x01;
+                        continue;
+                    }
+                    self.send_ack_for(&frame)?;
+                    if frame.data_type == DataType::DataMdr
+                        && frame.payload.first() == Some(&opcode::EQ_NTFY_PARAM)
+                    {
+                        if let Ok(eq) = commands::parse_eq(&frame.payload) {
+                            return Ok(Some(eq));
+                        }
+                    }
+                    self.pending_events
+                        .push_back(commands::decode_event(frame.data_type, &frame.payload));
+                }
+                Err(Xm6Error::Transport(TransportError::Timeout)) => break,
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(None)
     }
 
     /// Consulta el modo actual de DSEE Extreme (`Off` o `Auto`).
@@ -334,10 +383,10 @@ impl<T: BluetoothTransport> Xm6Client<T> {
             DataType::DataMdr,
             commands::build_set_speak_to_chat_enabled(state.enabled),
         )?;
-        self.send_command_ack_only(
+        let _ = self.send_command_ack_only(
             DataType::DataMdr,
             commands::build_set_speak_to_chat_config(state.sensitivity, state.timeout),
-        )?;
+        );
         self.get_speak_to_chat()
     }
 
@@ -531,19 +580,32 @@ impl<T: BluetoothTransport> Xm6Client<T> {
 
     /// Consulta una instantánea completa de todos los subsistemas del WH-1000XM6.
     ///
-    /// Cada consulta individual es tolerante a fallos (`Option`) para seguir devolviendo el resto
-    /// del estado si una versión concreta de firmware no soporta alguna característica.
+    /// Usa un timeout de sondeo acotado (`650 ms`) para que ninguna característica opcional sin
+    /// respuesta en un firmware concreto congele la interfaz, y consulta primero Tabla 1 (`0x0C`)
+    /// antes de Tabla 2 (`0x0E`).
     pub fn fetch_full_state(&mut self, info: DeviceInfo) -> DeviceState {
+        let prev_timeout = self.timeout;
+        self.timeout = prev_timeout.min(Duration::from_millis(650));
+
+        let battery = self.get_battery().ok();
+        let noise_control = self.get_noise_control().ok();
+        let eq_capabilities = self.get_eq_capability().ok();
+        let eq = self.get_eq().ok();
+        let dsee = self.get_dsee().ok();
+        let speak_to_chat = self.get_speak_to_chat().ok();
         let system = self.get_system_settings();
         let multipoint = self.get_multipoint_state();
+
+        self.timeout = prev_timeout;
+
         DeviceState {
             info,
-            battery: self.get_battery().ok(),
-            noise_control: self.get_noise_control().ok(),
-            eq: self.get_eq().ok(),
-            eq_capabilities: self.get_eq_capability().ok(),
-            dsee: self.get_dsee().ok(),
-            speak_to_chat: self.get_speak_to_chat().ok(),
+            battery,
+            noise_control,
+            eq,
+            eq_capabilities,
+            dsee,
+            speak_to_chat,
             system: Some(system),
             multipoint: Some(multipoint),
         }

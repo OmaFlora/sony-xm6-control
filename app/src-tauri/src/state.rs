@@ -382,10 +382,12 @@ impl AppBackend {
     pub fn set_pause_when_taken_off(&mut self, enabled: bool) -> Result<SystemSettings, String> {
         let sys = match &mut self.link {
             ActiveLink::Client { client, .. } => {
-                client
+                let confirmed = client
                     .set_pause_when_taken_off(enabled)
                     .map_err(|e| e.to_string())?;
-                client.get_system_settings()
+                let mut cur = self.last_state.system.unwrap_or_else(SystemSettings::empty);
+                cur.pause_when_taken_off = Some(confirmed);
+                cur
             }
             ActiveLink::Daemon { ipc, .. } => match ipc
                 .request(IpcCommand::SetPauseWhenTakenOff(enabled))
@@ -406,10 +408,12 @@ impl AppBackend {
     ) -> Result<SystemSettings, String> {
         let sys = match &mut self.link {
             ActiveLink::Client { client, .. } => {
-                client
+                let confirmed = client
                     .set_auto_power_off(timeout)
                     .map_err(|e| e.to_string())?;
-                client.get_system_settings()
+                let mut cur = self.last_state.system.unwrap_or_else(SystemSettings::empty);
+                cur.auto_power_off = Some(confirmed);
+                cur
             }
             ActiveLink::Daemon { ipc, .. } => match ipc
                 .request(IpcCommand::SetAutoPowerOff(timeout))
@@ -427,8 +431,10 @@ impl AppBackend {
     pub fn set_touch_panel(&mut self, enabled: bool) -> Result<SystemSettings, String> {
         let sys = match &mut self.link {
             ActiveLink::Client { client, .. } => {
-                client.set_touch_panel(enabled).map_err(|e| e.to_string())?;
-                client.get_system_settings()
+                let confirmed = client.set_touch_panel(enabled).map_err(|e| e.to_string())?;
+                let mut cur = self.last_state.system.unwrap_or_else(SystemSettings::empty);
+                cur.touch_panel_enabled = Some(confirmed);
+                cur
             }
             ActiveLink::Daemon { ipc, .. } => match ipc
                 .request(IpcCommand::SetTouchPanel(enabled))
@@ -446,8 +452,10 @@ impl AppBackend {
     pub fn set_sidetone(&mut self, enabled: bool) -> Result<SystemSettings, String> {
         let sys = match &mut self.link {
             ActiveLink::Client { client, .. } => {
-                client.set_sidetone(enabled).map_err(|e| e.to_string())?;
-                client.get_system_settings()
+                let confirmed = client.set_sidetone(enabled).map_err(|e| e.to_string())?;
+                let mut cur = self.last_state.system.unwrap_or_else(SystemSettings::empty);
+                cur.sidetone_enabled = Some(confirmed);
+                cur
             }
             ActiveLink::Daemon { ipc, .. } => match ipc
                 .request(IpcCommand::SetSidetone(enabled))
@@ -465,10 +473,12 @@ impl AppBackend {
     pub fn set_multipoint_enabled(&mut self, enabled: bool) -> Result<MultipointState, String> {
         let mp = match &mut self.link {
             ActiveLink::Client { client, .. } => {
-                client
+                let confirmed = client
                     .set_multipoint_enabled(enabled)
                     .map_err(|e| e.to_string())?;
-                client.get_multipoint_state()
+                let mut cur = self.last_state.multipoint.clone().unwrap_or_default();
+                cur.enabled = Some(confirmed);
+                cur
             }
             ActiveLink::Daemon { ipc, .. } => match ipc
                 .request(IpcCommand::SetMultipointEnabled(enabled))
@@ -486,10 +496,12 @@ impl AppBackend {
     pub fn switch_multipoint_device(&mut self, address: &str) -> Result<MultipointState, String> {
         let mp = match &mut self.link {
             ActiveLink::Client { client, .. } => {
-                client
+                let devices = client
                     .switch_multipoint_device(address)
                     .map_err(|e| e.to_string())?;
-                client.get_multipoint_state()
+                let mut cur = self.last_state.multipoint.clone().unwrap_or_default();
+                cur.devices = devices;
+                cur
             }
             ActiveLink::Daemon { ipc, .. } => match ipc
                 .request(IpcCommand::SwitchMultipointDevice {
@@ -512,10 +524,12 @@ impl AppBackend {
     ) -> Result<MultipointState, String> {
         let mp = match &mut self.link {
             ActiveLink::Client { client, .. } => {
-                client
+                let devices = client
                     .disconnect_multipoint_device(address)
                     .map_err(|e| e.to_string())?;
-                client.get_multipoint_state()
+                let mut cur = self.last_state.multipoint.clone().unwrap_or_default();
+                cur.devices = devices;
+                cur
             }
             ActiveLink::Daemon { ipc, .. } => match ipc
                 .request(IpcCommand::DisconnectMultipointDevice {

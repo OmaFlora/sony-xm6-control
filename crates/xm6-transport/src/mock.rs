@@ -250,18 +250,22 @@ impl MockShared {
                     0x04,
                     0x0A,
                     0x0D,
-                    0x06,
+                    0x08,
                     EqPreset::Off.to_wire(),
                     0x00,
-                    EqPreset::Bright.to_wire(),
+                    EqPreset::Heavy.to_wire(),
                     0x00,
-                    EqPreset::Excited.to_wire(),
+                    EqPreset::Clear.to_wire(),
                     0x00,
-                    EqPreset::Vocal.to_wire(),
+                    EqPreset::Hard.to_wire(),
+                    0x00,
+                    EqPreset::Soft.to_wire(),
                     0x00,
                     EqPreset::Custom.to_wire(),
                     0x00,
                     EqPreset::Custom1.to_wire(),
+                    0x00,
+                    EqPreset::Custom2.to_wire(),
                     0x00,
                 ];
                 self.enqueue_data_frame(DataType::DataMdr, reply);
@@ -281,14 +285,29 @@ impl MockShared {
             opcode::EQ_SET_PARAM if payload.len() >= 4 => {
                 let preset = EqPreset::from_wire(payload[2]);
                 let count = payload[3] as usize;
+                let mut changed = false;
                 if count == 0 {
                     self.state.eq.preset = preset;
+                    changed = true;
                 } else if count == 10 && preset.is_editable() && payload.len() >= 14 {
                     self.state.eq.preset = preset;
                     self.state.eq.bands_db = payload[4..14]
                         .iter()
                         .map(|&raw| raw.min(12) as i8 - XM6_EQ_RAW_OFFSET)
                         .collect();
+                    changed = true;
+                }
+                if changed {
+                    let mut ntfy = vec![
+                        opcode::EQ_NTFY_PARAM,
+                        subtype::EQ_PRESET_BANDS,
+                        self.state.eq.preset.to_wire(),
+                        self.state.eq.bands_db.len() as u8,
+                    ];
+                    for &db in &self.state.eq.bands_db {
+                        ntfy.push((db + XM6_EQ_RAW_OFFSET) as u8);
+                    }
+                    self.enqueue_data_frame(DataType::DataMdr, ntfy);
                 }
             }
             opcode::AUDIO_GET_PARAM => {
@@ -312,7 +331,10 @@ impl MockShared {
     }
 
     /// Atiende opcodes de Speak-to-Chat, detección de uso, panel táctil, sidetone y toggle Multipoint.
+    ///
+    /// Respeta `OnOffSettingValue` invertido de Sony MDR v2 (`0x00 = ON`, `0x01 = OFF`).
     fn handle_system(&mut self, payload: &[u8]) {
+        let on_off_byte = |b: bool| if b { 0x00 } else { 0x01 };
         match payload[0] {
             opcode::SYSTEM_GET_PARAM => match payload.get(1).copied() {
                 Some(subtype::SYSTEM_SPEAK_TO_CHAT) => {
@@ -321,7 +343,8 @@ impl MockShared {
                         vec![
                             opcode::SYSTEM_RET_PARAM,
                             subtype::SYSTEM_SPEAK_TO_CHAT,
-                            u8::from(self.state.speak_to_chat.enabled),
+                            on_off_byte(self.state.speak_to_chat.enabled),
+                            0x01,
                         ],
                     );
                 }
@@ -332,7 +355,7 @@ impl MockShared {
                         vec![
                             opcode::SYSTEM_RET_PARAM,
                             subtype::SYSTEM_PAUSE_WHEN_TAKEN_OFF,
-                            u8::from(val),
+                            on_off_byte(val),
                         ],
                     );
                 }
@@ -340,10 +363,10 @@ impl MockShared {
             },
             opcode::SYSTEM_SET_PARAM if payload.len() >= 3 => match payload[1] {
                 subtype::SYSTEM_SPEAK_TO_CHAT => {
-                    self.state.speak_to_chat.enabled = payload[2] != 0;
+                    self.state.speak_to_chat.enabled = payload[2] == 0x00;
                 }
                 subtype::SYSTEM_PAUSE_WHEN_TAKEN_OFF => {
-                    self.state.system.pause_when_taken_off = Some(payload[2] != 0);
+                    self.state.system.pause_when_taken_off = Some(payload[2] == 0x00);
                 }
                 _ => {}
             },
@@ -379,11 +402,11 @@ impl MockShared {
                 };
                 self.enqueue_data_frame(
                     DataType::DataMdr,
-                    vec![opcode::SYSTEM_EXT_RET_PARAM, slot, 0x00, u8::from(val)],
+                    vec![opcode::SYSTEM_EXT_RET_PARAM, slot, 0x00, on_off_byte(val)],
                 );
             }
             opcode::SYSTEM_EXT_SET_PARAM if payload.len() >= 4 => {
-                let enabled = payload[3] != 0;
+                let enabled = payload[3] == 0x00;
                 match payload[1] {
                     subtype::SLOT_TOUCH_PANEL => {
                         self.state.system.touch_panel_enabled = Some(enabled);
@@ -411,31 +434,32 @@ impl MockShared {
                 );
                 self.enqueue_data_frame(DataType::DataMdrNo2, reply);
             }
-            table2_opcode::MULTIPOINT_SET_DEVICE if payload.len() >= 2 => {
-                let action = payload[1];
-                let target_mac = String::from_utf8_lossy(&payload[2..]).to_ascii_uppercase();
-                match action {
-                    subtype::MULTIPOINT_ACTION_SWITCH => {
-                        for dev in &mut self.state.multipoint_devices {
-                            if dev.address.eq_ignore_ascii_case(&target_mac) {
-                                dev.connected = true;
-                                dev.active_playback = true;
-                            } else {
-                                dev.active_playback = false;
-                            }
+            table2_opcode::MULTIPOINT_SET_DEVICE if payload.len() >= 2 => match payload[1] {
+                subtype::MULTIPOINT_ACTION_SWITCH if payload.len() >= 19 => {
+                    let target_mac = String::from_utf8_lossy(&payload[2..19]).to_ascii_uppercase();
+                    for dev in &mut self.state.multipoint_devices {
+                        if dev.address.eq_ignore_ascii_case(&target_mac) {
+                            dev.connected = true;
+                            dev.active_playback = true;
+                        } else {
+                            dev.active_playback = false;
                         }
                     }
-                    subtype::MULTIPOINT_ACTION_DISCONNECT => {
-                        for dev in &mut self.state.multipoint_devices {
-                            if dev.address.eq_ignore_ascii_case(&target_mac) {
-                                dev.connected = false;
-                                dev.active_playback = false;
-                            }
-                        }
-                    }
-                    _ => {}
                 }
-            }
+                subtype::MULTIPOINT_DEVICE_LIST
+                    if payload.len() >= 20
+                        && payload[2] == subtype::MULTIPOINT_CONNECTIVITY_DISCONNECT =>
+                {
+                    let target_mac = String::from_utf8_lossy(&payload[3..20]).to_ascii_uppercase();
+                    for dev in &mut self.state.multipoint_devices {
+                        if dev.address.eq_ignore_ascii_case(&target_mac) {
+                            dev.connected = false;
+                            dev.active_playback = false;
+                        }
+                    }
+                }
+                _ => {}
+            },
             _ => {}
         }
     }

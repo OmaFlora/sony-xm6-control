@@ -76,7 +76,7 @@ export class Xm6ApiClient {
     eq_capabilities: {
       band_count: 10,
       step_count: 13,
-      presets: ["off", "bright", "excited", "vocal", "custom", "custom1", "custom2"],
+      presets: ["off", "heavy", "clear", "hard", "soft", "custom", "custom1", "custom2"],
     },
     dsee: "auto",
     speak_to_chat: { enabled: false, sensitivity: "auto", timeout: "standard" },

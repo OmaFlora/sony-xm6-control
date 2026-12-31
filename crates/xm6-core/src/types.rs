@@ -474,30 +474,31 @@ pub enum AutoPowerOffTimeout {
 }
 
 impl AutoPowerOffTimeout {
-    /// Devuelve el par `(enabled_byte, element_id_byte)` para Sony MDR v2 `0x28 0x05`.
+    /// Devuelve el par `(element_id, secondary_byte)` verificado para Sony MDR v2 `0x28 0x05`.
+    ///
+    /// En WH-1000XM6 el firmware real reporta principalmente `WhenTakenOff` (`0x10, 0x00`) y
+    /// `Off` (`0x11, 0x00`), manteniendo compatibilidad con temporizadores estándar `0x00..=0x03`.
     pub fn to_wire(self) -> (u8, u8) {
         match self {
-            Self::Off => (0x00, 0x10),
-            Self::After5Min => (0x01, 0x00),
+            Self::Off => (0x11, 0x00),
+            Self::WhenTakenOff => (0x10, 0x00),
+            Self::After5Min => (0x00, 0x00),
             Self::After30Min => (0x01, 0x01),
-            Self::After1Hour => (0x01, 0x02),
-            Self::After3Hours => (0x01, 0x03),
-            Self::WhenTakenOff => (0x01, 0x11),
+            Self::After1Hour => (0x02, 0x02),
+            Self::After3Hours => (0x03, 0x03),
         }
     }
 
-    /// Decodifica el par `(enabled, element_id)` recibido en `0x27`/`0x29 0x05`.
-    pub fn from_wire(enabled: u8, element_id: u8) -> Self {
-        if enabled == 0x00 || element_id == 0x10 {
-            return Self::Off;
-        }
-        match element_id {
+    /// Decodifica el par recibido en `0x27`/`0x29 0x05`.
+    pub fn from_wire(primary: u8, _secondary: u8) -> Self {
+        match primary {
+            0x11 => Self::Off,
+            0x10 => Self::WhenTakenOff,
             0x00 => Self::After5Min,
             0x01 => Self::After30Min,
             0x02 => Self::After1Hour,
             0x03 => Self::After3Hours,
-            0x11 => Self::WhenTakenOff,
-            _ => Self::WhenTakenOff,
+            _ => Self::Off,
         }
     }
 }

@@ -269,7 +269,7 @@ fn gate2_remote_headset_notifications_sync_live_cache_and_subscribers() {
     );
     controller.push_notification(
         DataType::DataMdr,
-        vec![opcode::SYSTEM_NTFY_PARAM, 0x0C, 0x01],
+        vec![opcode::SYSTEM_NTFY_PARAM, 0x0C, 0x00, 0x01],
     );
     let updated_hosts = vec![MultipointDevice {
         address: "AA:BB:CC:DD:EE:FF".into(),
