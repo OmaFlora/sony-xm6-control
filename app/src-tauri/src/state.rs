@@ -6,7 +6,11 @@
 
 use serde::Serialize;
 use std::collections::VecDeque;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 use xm6_core::frame::Frame;
 use xm6_core::logger::{format_hex, FrameDirection, ProtocolLogger};
 use xm6_core::{
@@ -20,39 +24,218 @@ use xm6_transport::{
     MockTransport,
 };
 
-/// Límite de líneas hexadecimales retenidas en memoria para el visor de protocolo de la GUI.
-const MAX_PROTOCOL_LOG_LINES: usize = 80;
+/// Límite de líneas retenidas en memoria para el visor de logs de la GUI.
+const MAX_PROTOCOL_LOG_LINES: usize = 400;
 
-/// Logger de protocolo en anillo que conserva las últimas tramas TX/RX para mostrarlas en la GUI.
-#[derive(Default)]
+/// Estado interno mutable del logger de desarrollo (búfer circular + archivo opcional en disco).
+struct LoggerInner {
+    enabled: bool,
+    log_file_path: PathBuf,
+    lines: VecDeque<String>,
+}
+
+/// Estado completo del subsistema de logs de desarrollo enviado al frontend.
+#[derive(Debug, Clone, Serialize)]
+pub struct DebugLogStatus {
+    /// `true` cuando el registro detallado en la app y en archivo está activo.
+    pub enabled: bool,
+    /// Ruta en disco del archivo `xm6-app.log`.
+    pub log_file_path: String,
+    /// Total de entradas actualmente retenidas en memoria.
+    pub entry_count: usize,
+    /// Líneas cronológicas (comandos, tiempos, errores y tramas TX/RX).
+    pub entries: Vec<String>,
+}
+
+/// Formatea la hora UTC actual como `HH:MM:SS.mmm` sin dependencias externas.
+fn utc_timestamp_hms_ms() -> String {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let total_secs = dur.as_secs() % 86_400;
+    let hours = total_secs / 3_600;
+    let mins = (total_secs % 3_600) / 60;
+    let secs = total_secs % 60;
+    let millis = dur.subsec_millis();
+    format!("{hours:02}:{mins:02}:{secs:02}.{millis:03}")
+}
+
+/// Calcula la ruta del archivo `xm6-app.log` junto al directorio de perfiles del usuario.
+fn log_file_for_store(profiles: &ProfileStore) -> PathBuf {
+    profiles
+        .root()
+        .parent()
+        .map(|p| p.join("xm6-app.log"))
+        .unwrap_or_else(|| profiles.root().join("xm6-app.log"))
+}
+
+/// Logger en anillo que captura tramas TX/RX MDR v2 y logs detallados de la app (opcionalmente en disco).
 pub struct RingHexLogger {
-    lines: Mutex<VecDeque<String>>,
+    inner: Mutex<LoggerInner>,
 }
 
 impl RingHexLogger {
-    /// Devuelve una copia ordenada cronológicamente de las últimas tramas registradas.
-    pub fn snapshot(&self) -> Vec<String> {
-        self.lines
+    /// Crea un logger asociado al archivo `log_file_path` (desactivado en disco por defecto).
+    pub fn with_log_file(log_file_path: PathBuf) -> Self {
+        Self {
+            inner: Mutex::new(LoggerInner {
+                enabled: false,
+                log_file_path,
+                lines: VecDeque::with_capacity(MAX_PROTOCOL_LOG_LINES),
+            }),
+        }
+    }
+
+    /// Indica si el registro detallado de desarrollo (comandos + archivo en disco) está activo.
+    pub fn is_enabled(&self) -> bool {
+        self.inner.lock().map(|g| g.enabled).unwrap_or(false)
+    }
+
+    /// Ruta del archivo `xm6-app.log` en disco como cadena legible.
+    pub fn log_file_path_string(&self) -> String {
+        self.inner
             .lock()
-            .map(|g| g.iter().cloned().collect())
+            .map(|g| g.log_file_path.display().to_string())
             .unwrap_or_default()
     }
 
-    /// Inserta una línea en el búfer circular descartando la más antigua si supera el límite.
-    fn push(&self, line: String) {
-        if let Ok(mut g) = self.lines.lock() {
-            if g.len() >= MAX_PROTOCOL_LOG_LINES {
-                g.pop_front();
+    /// Activa o desactiva el registro detallado de la app (incluida la escritura persistente en disco).
+    pub fn set_enabled(&self, enabled: bool) -> DebugLogStatus {
+        let mut status = if let Ok(mut g) = self.inner.lock() {
+            g.enabled = enabled;
+            let path_str = g.log_file_path.display().to_string();
+            let line = format!(
+                "[{}] [APP] Logs de desarrollo {} (archivo: {path_str})",
+                utc_timestamp_hms_ms(),
+                if enabled { "ACTIVADOS" } else { "DESACTIVADOS" }
+            );
+            Self::push_locked(&mut g, line, enabled);
+            DebugLogStatus {
+                enabled: g.enabled,
+                log_file_path: path_str,
+                entry_count: g.lines.len(),
+                entries: g.lines.iter().cloned().collect(),
             }
-            g.push_back(line);
+        } else {
+            DebugLogStatus {
+                enabled: false,
+                log_file_path: String::new(),
+                entry_count: 0,
+                entries: Vec::new(),
+            }
+        };
+        if status.entry_count != status.entries.len() {
+            status.entry_count = status.entries.len();
         }
+        status
+    }
+
+    /// Devuelve una instantánea completa del estado y líneas del registro de desarrollo.
+    pub fn status(&self) -> DebugLogStatus {
+        if let Ok(g) = self.inner.lock() {
+            DebugLogStatus {
+                enabled: g.enabled,
+                log_file_path: g.log_file_path.display().to_string(),
+                entry_count: g.lines.len(),
+                entries: g.lines.iter().cloned().collect(),
+            }
+        } else {
+            DebugLogStatus {
+                enabled: false,
+                log_file_path: String::new(),
+                entry_count: 0,
+                entries: Vec::new(),
+            }
+        }
+    }
+
+    /// Limpia el búfer en memoria y trunca el archivo de log en disco si existe.
+    pub fn clear(&self) -> DebugLogStatus {
+        if let Ok(mut g) = self.inner.lock() {
+            g.lines.clear();
+            if g.log_file_path.exists() {
+                let _ = fs::write(&g.log_file_path, b"");
+            }
+            let line = format!("[{}] [APP] Registro de logs limpiado", utc_timestamp_hms_ms());
+            let write_disk = g.enabled;
+            Self::push_locked(&mut g, line, write_disk);
+            DebugLogStatus {
+                enabled: g.enabled,
+                log_file_path: g.log_file_path.display().to_string(),
+                entry_count: g.lines.len(),
+                entries: g.lines.iter().cloned().collect(),
+            }
+        } else {
+            DebugLogStatus {
+                enabled: false,
+                log_file_path: String::new(),
+                entry_count: 0,
+                entries: Vec::new(),
+            }
+        }
+    }
+
+    /// Registra un evento de aplicación/comando si el modo de logs detallados está activo.
+    pub fn log_app(&self, level: &str, message: &str) {
+        if let Ok(mut g) = self.inner.lock() {
+            if !g.enabled && level != "ERR" {
+                return;
+            }
+            let line = format!("[{}] [{level}] {message}", utc_timestamp_hms_ms());
+            let write_disk = g.enabled;
+            Self::push_locked(&mut g, line, write_disk);
+        }
+    }
+
+    /// Devuelve una copia ordenada cronológicamente de las últimas líneas registradas.
+    pub fn snapshot(&self) -> Vec<String> {
+        self.inner
+            .lock()
+            .map(|g| g.lines.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Inserta una línea en memoria y, si `write_disk` está activo, la añade al archivo en disco.
+    fn push_locked(g: &mut LoggerInner, line: String, write_disk: bool) {
+        if g.lines.len() >= MAX_PROTOCOL_LOG_LINES {
+            g.lines.pop_front();
+        }
+        if write_disk {
+            if let Some(parent) = g.log_file_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if let Ok(mut file) = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&g.log_file_path)
+            {
+                let _ = writeln!(file, "{line}");
+                let _ = file.flush();
+            }
+        }
+        g.lines.push_back(line);
+    }
+
+    /// Inserta una línea de protocolo en el búfer circular (y en disco si `enabled`).
+    fn push_protocol(&self, line: String) {
+        if let Ok(mut g) = self.inner.lock() {
+            let formatted = format!("[{}] {line}", utc_timestamp_hms_ms());
+            let write_disk = g.enabled;
+            Self::push_locked(&mut g, formatted, write_disk);
+        }
+    }
+}
+
+impl Default for RingHexLogger {
+    fn default() -> Self {
+        Self::with_log_file(std::env::temp_dir().join("xm6-app.log"))
     }
 }
 
 impl ProtocolLogger for RingHexLogger {
     fn log_frame(&self, dir: FrameDirection, wire: &[u8], frame: &Frame) {
-        self.push(format!(
-            "{} type={:?}(0x{:02X}) seq={} payload=[{}] wire=[{}]",
+        self.push_protocol(format!(
+            "[{}] type={:?}(0x{:02X}) seq={} payload=[{}] wire=[{}]",
             dir.as_str(),
             frame.data_type,
             frame.data_type.as_u8(),
@@ -63,7 +246,7 @@ impl ProtocolLogger for RingHexLogger {
     }
 
     fn log_note(&self, message: &str) {
-        self.push(format!("NOTE {message}"));
+        self.push_protocol(format!("[NOTE] {message}"));
     }
 }
 
@@ -78,6 +261,10 @@ pub struct BackendConnectionInfo {
     pub target_label: String,
     /// Últimas líneas registradas por [`RingHexLogger`].
     pub protocol_log_tail: Vec<String>,
+    /// `true` si la opción de desarrollo de logs detallados/archivo está activa.
+    pub debug_logging_enabled: bool,
+    /// Ruta del archivo `xm6-app.log` donde se guardan los logs al activar el modo desarrollo.
+    pub log_file_path: String,
 }
 
 /// Backend concreto actualmente activo dentro de [`AppBackend`].
@@ -105,7 +292,7 @@ impl AppBackend {
     /// Inicializa la app intentando conectar primero a un `xm6d` en ejecución; si no existe,
     /// arranca directamente sobre el simulador [`MockTransport`] para ofrecer UI usable al instante.
     pub fn bootstrap(profiles: ProfileStore) -> Self {
-        let logger = Arc::new(RingHexLogger::default());
+        let logger = Arc::new(RingHexLogger::with_log_file(log_file_for_store(&profiles)));
         let endpoint = default_ipc_endpoint();
         if let Ok(mut ipc) = IpcClient::connect(&endpoint) {
             if let Ok(IpcPayload::State(state)) = ipc.request(IpcCommand::GetState) {
@@ -123,7 +310,7 @@ impl AppBackend {
 
     /// Crea un backend inicializado directamente sobre [`MockTransport`] (ideal para tests E2E y demo).
     pub fn new_mock(profiles: ProfileStore) -> Self {
-        let logger = Arc::new(RingHexLogger::default());
+        let logger = Arc::new(RingHexLogger::with_log_file(log_file_for_store(&profiles)));
         let mut client = Xm6Client::new(DynamicTransport(Box::new(MockTransport::default())))
             .with_logger(Arc::clone(&logger) as Arc<dyn ProtocolLogger>);
         let info = client.connect_and_init().unwrap_or_default();
@@ -139,6 +326,26 @@ impl AppBackend {
             logger,
             last_state,
         }
+    }
+
+    /// Devuelve una referencia al logger compartido de la app para instrumentación de comandos.
+    pub fn logger(&self) -> Arc<RingHexLogger> {
+        Arc::clone(&self.logger)
+    }
+
+    /// Activa o desactiva los logs detallados de desarrollo (memoria + archivo `xm6-app.log`).
+    pub fn set_debug_logging(&self, enabled: bool) -> DebugLogStatus {
+        self.logger.set_enabled(enabled)
+    }
+
+    /// Devuelve el estado actual y las líneas retenidas del registro de logs de desarrollo.
+    pub fn debug_logs(&self) -> DebugLogStatus {
+        self.logger.status()
+    }
+
+    /// Limpia los logs en memoria y trunca `xm6-app.log` en disco.
+    pub fn clear_debug_logs(&self) -> DebugLogStatus {
+        self.logger.clear()
     }
 
     /// Devuelve el último [`DeviceState`] conocido (útil para actualizar el título del System Tray).
@@ -163,6 +370,8 @@ impl AppBackend {
     /// En modo `daemon`, consulta `IpcCommand::DaemonInfo` (con un intento de reconexión IPC si
     /// `xm6d` se reinició) para reflejar con precisión si los auriculares están conectados.
     pub fn connection_info(&mut self) -> BackendConnectionInfo {
+        let debug_logging_enabled = self.logger.is_enabled();
+        let log_file_path = self.logger.log_file_path_string();
         match &mut self.link {
             ActiveLink::Client {
                 kind,
@@ -174,6 +383,8 @@ impl AppBackend {
                 connected: client.is_connected(),
                 target_label: label.clone(),
                 protocol_log_tail: self.logger.snapshot(),
+                debug_logging_enabled,
+                log_file_path,
             },
             ActiveLink::Daemon { endpoint, ipc } => {
                 let info_res = ipc.request(IpcCommand::DaemonInfo).or_else(
@@ -196,6 +407,8 @@ impl AppBackend {
                     connected,
                     target_label,
                     protocol_log_tail: self.logger.snapshot(),
+                    debug_logging_enabled,
+                    log_file_path,
                 }
             }
         }
@@ -686,5 +899,51 @@ mod tests {
         assert!(backend.list_profiles().unwrap().is_empty());
 
         let _ = std::fs::remove_dir_all(&store_dir);
+    }
+
+    /// Verifica activación de logs de desarrollo, persistencia en `xm6-app.log` y limpieza.
+    #[test]
+    fn debug_logging_writes_to_file_and_clears() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base_dir = std::env::temp_dir().join(format!("xm6-gui-debug-log-{nanos}"));
+        let store = ProfileStore::new(base_dir.join("profiles"));
+        let mut backend = AppBackend::new_mock(store);
+
+        let initial_conn = backend.connection_info();
+        assert!(!initial_conn.debug_logging_enabled);
+        assert!(initial_conn.log_file_path.ends_with("xm6-app.log"));
+
+        let enabled = backend.set_debug_logging(true);
+        assert!(enabled.enabled);
+        assert!(enabled
+            .entries
+            .iter()
+            .any(|l| l.contains("Logs de desarrollo ACTIVADOS")));
+
+        backend.logger().log_app("CMD", "set_dsee -> OK (4ms)");
+        let after_cmd = backend.debug_logs();
+        assert!(after_cmd
+            .entries
+            .iter()
+            .any(|l| l.contains("[CMD] set_dsee -> OK (4ms)")));
+
+        let log_path = base_dir.join("xm6-app.log");
+        let on_disk = std::fs::read_to_string(&log_path).expect("xm6-app.log debe existir");
+        assert!(on_disk.contains("[CMD] set_dsee -> OK (4ms)"));
+
+        let cleared = backend.clear_debug_logs();
+        assert_eq!(cleared.entry_count, 1);
+        assert!(cleared.entries[0].contains("Registro de logs limpiado"));
+        let on_disk_cleared = std::fs::read_to_string(&log_path).expect("leer log limpiado");
+        assert!(!on_disk_cleared.contains("set_dsee"));
+        assert!(on_disk_cleared.contains("Registro de logs limpiado"));
+
+        let disabled = backend.set_debug_logging(false);
+        assert!(!disabled.enabled);
+
+        let _ = std::fs::remove_dir_all(&base_dir);
     }
 }

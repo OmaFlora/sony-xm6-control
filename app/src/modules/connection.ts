@@ -1,5 +1,22 @@
-import { escapeHtml, ICONS } from "../components/ui";
+import { escapeHtml, ICONS, renderSwitch } from "../components/ui";
 import type { AppStore } from "../state/store";
+import type { LogFilterKind } from "../types";
+
+/** Filtra las entradas del registro de desarrollo según categoría seleccionada. */
+export function filterLogLines(entries: string[], filter: LogFilterKind): string[] {
+  if (filter === "all") return entries;
+  if (filter === "cmd") {
+    return entries.filter((line) => line.includes("[CMD]") || line.includes("[APP]"));
+  }
+  if (filter === "protocol") {
+    return entries.filter(
+      (line) => line.includes("[TX]") || line.includes("[RX]") || line.includes("[NOTE]")
+    );
+  }
+  return entries.filter(
+    (line) => line.includes("[ERR]") || line.toLowerCase().includes("error")
+  );
+}
 
 /** Devuelve texto y clase de indicador para el estado actual del transporte. */
 export function describeConnection(store: AppStore): { dotClass: string; label: string } {
@@ -107,18 +124,83 @@ export function renderConnectionModal(store: AppStore): string {
     </div>`;
 }
 
-/** Vista técnica (solo visible en modo desarrollador): eventos en vivo y trazas hexadecimales. */
+/** Vista técnica (solo visible en modo desarrollador): logs detallados de app, trazas hexadecimales y eventos. */
 export function renderMonitorView(store: AppStore): string {
-  const { conn, events } = store.state;
+  const { conn, events, debugLogsEnabled, debugLogPath, debugLogEntries, logFilter } = store.state;
+  const allEntries = debugLogEntries.length > 0 ? debugLogEntries : conn.protocol_log_tail;
+  const filteredEntries = filterLogLines(allEntries, logFilter);
+  const logFileLabel = debugLogPath || conn.log_file_path || "xm6-app.log";
+
+  const filterChips: ReadonlyArray<{ id: LogFilterKind; label: string }> = [
+    { id: "all", label: "Todos" },
+    { id: "cmd", label: "Comandos" },
+    { id: "protocol", label: "Protocolo TX/RX" },
+    { id: "error", label: "Errores" },
+  ];
+
   return `
-    <div class="grid-2 view-animate">
+    <div style="display:flex; flex-direction:column; gap:16px;" class="view-animate">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Logs de la Aplicación (Modo Desarrollo)</h2>
+            <p class="card-desc">
+              Registra comandos de Tauri con latencia, errores y tramas MDR v2 en memoria (máx. 400 líneas) y en disco.
+            </p>
+          </div>
+          <span class="pill ${debugLogsEnabled ? "pill-ok" : "pill-muted"} tabular">
+            ${debugLogsEnabled ? `Activo · ${allEntries.length} líneas` : `Inactivo · ${allEntries.length} líneas`}
+          </span>
+        </div>
+
+        <div class="setting-row">
+          <div style="min-width:0;">
+            <div style="font-weight:600; font-size:14px;">Guardar logs detallados en archivo</div>
+            <div class="card-desc mono" style="word-break:break-all; font-size:12px;">
+              ${escapeHtml(logFileLabel)}
+            </div>
+          </div>
+          ${renderSwitch("debug_logging", debugLogsEnabled, "Activar logs detallados de la aplicación")}
+        </div>
+
+        <div class="meta-row" style="flex-wrap:wrap; gap:10px;">
+          <div class="chips" role="group" aria-label="Filtrar logs">
+            ${filterChips
+              .map(
+                (chip) => `
+              <button type="button" class="chip state-layer ${logFilter === chip.id ? "active" : ""}"
+                      data-log-filter="${chip.id}">
+                ${chip.label}
+              </button>`
+              )
+              .join("")}
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="btn-refresh-logs" class="btn btn-tonal state-layer">${ICONS.refresh} Actualizar</button>
+            <button type="button" id="btn-copy-logs" class="btn btn-outlined state-layer">Copiar logs</button>
+            <button type="button" id="btn-clear-logs" class="btn btn-danger state-layer">Limpiar</button>
+          </div>
+        </div>
+
+        <pre id="debug-log-viewer" class="log-pre mono" style="max-height:320px;">${escapeHtml(
+          filteredEntries.join("\n") ||
+            (debugLogsEnabled
+              ? "Sin entradas que coincidan con este filtro."
+              : "Activa el interruptor superior para registrar comandos y guardarlos en xm6-app.log.")
+        )}</pre>
+      </section>
+
       <section class="card">
         <div class="card-head">
           <div>
             <h2 class="card-title">Eventos en Vivo (IPC / FFI)</h2>
             <p class="card-desc">Transporte: <strong class="mono">${escapeHtml(conn.backend_kind)}</strong> · ${escapeHtml(conn.target_label)}</p>
           </div>
-          <button type="button" id="btn-refresh-state" class="btn btn-tertiary state-layer">${ICONS.refresh} Refrescar</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" data-open-connection class="btn btn-outlined state-layer">Cambiar conexión</button>
+            <button type="button" id="btn-refresh-state" class="btn btn-tertiary state-layer">${ICONS.refresh} Refrescar</button>
+          </div>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${events.length === 0
@@ -138,21 +220,10 @@ export function renderMonitorView(store: AppStore): string {
                 .join("")}
         </div>
       </section>
-
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Registro de Protocolo (Hex)</h2>
-            <p class="card-desc">Últimas tramas capturadas por RingHexLogger (guardia segura activa).</p>
-          </div>
-          <button type="button" data-open-connection class="btn btn-outlined state-layer">Cambiar conexión</button>
-        </div>
-        <pre class="log-pre mono">${escapeHtml(conn.protocol_log_tail.join("\n") || "Sin tramas registradas.")}</pre>
-      </section>
     </div>`;
 }
 
-/** Vincula los eventos de conexión, escaneo y reconexión. */
+/** Vincula los eventos de conexión, escaneo, reconexión y herramientas de logs. */
 export function bindConnectionEvents(store: AppStore): void {
   document.querySelectorAll<HTMLElement>("[data-open-connection]").forEach((el) => {
     el.onclick = () => {
@@ -252,5 +323,43 @@ export function bindConnectionEvents(store: AppStore): void {
         await store.refreshAll(true);
         store.showToast("Estado actualizado desde el backend");
       });
+  }
+
+  document.querySelectorAll<HTMLButtonElement>("[data-log-filter]").forEach((btn) => {
+    btn.onclick = () => {
+      const filter = btn.dataset.logFilter as LogFilterKind | undefined;
+      if (filter) store.setLogFilter(filter);
+    };
+  });
+
+  const refreshLogsBtn = document.getElementById("btn-refresh-logs");
+  if (refreshLogsBtn) {
+    refreshLogsBtn.onclick = () => void store.refreshDebugLogs(false);
+  }
+
+  const clearLogsBtn = document.getElementById("btn-clear-logs");
+  if (clearLogsBtn) {
+    clearLogsBtn.onclick = () => void store.clearDebugLogs();
+  }
+
+  const copyLogsBtn = document.getElementById("btn-copy-logs");
+  if (copyLogsBtn) {
+    copyLogsBtn.onclick = async () => {
+      const allEntries =
+        store.state.debugLogEntries.length > 0
+          ? store.state.debugLogEntries
+          : store.state.conn.protocol_log_tail;
+      const lines = filterLogLines(allEntries, store.state.logFilter);
+      if (lines.length === 0) {
+        store.showToast("No hay líneas de log para copiar", true);
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        store.showToast(`${lines.length} líneas copiadas al portapapeles`);
+      } catch {
+        store.showToast("No se pudo acceder al portapapeles; revisa xm6-app.log", true);
+      }
+    };
   }
 }

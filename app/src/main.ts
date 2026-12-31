@@ -92,6 +92,16 @@ function renderApp(): void {
             <div class="meta-row"><span>Firmware</span><span class="mono tabular">${escapeHtml(st?.info.firmware_version ?? "N/D")}</span></div>
             <div class="meta-row"><span>Transporte</span><span class="mono" style="color:var(--md-primary);">${escapeHtml(store.state.conn.backend_kind.toUpperCase())}</span></div>
             <div class="meta-row"><span>Guardia</span><span style="color:var(--md-ok); font-weight:700;">Activa</span></div>
+            <div class="meta-row" style="margin-top:4px; padding-top:8px; border-top:1px solid var(--md-outline-variant);">
+              <span>Logs en archivo</span>
+              <button type="button"
+                      class="btn ${store.state.debugLogsEnabled ? "btn-primary" : "btn-outlined"} state-layer"
+                      data-switch="debug_logging"
+                      aria-pressed="${store.state.debugLogsEnabled}"
+                      style="min-height:28px; padding:0 10px; font-size:11px;">
+                ${store.state.debugLogsEnabled ? "ON" : "OFF"}
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -182,9 +192,18 @@ function bindGlobalEvents(): void {
       store.state.quickOpen = false;
       store.notify();
       if (store.state.tab === "monitor") {
-        void store.runAction("Actualizar monitor", async () => {
-          store.state.conn = await store.api.getConnectionInfo();
-        });
+        void store.runAction(
+          "Actualizar monitor",
+          async () => {
+            const [conn, logs] = await Promise.all([
+              store.api.getConnectionInfo(),
+              store.api.getDebugLogs(),
+            ]);
+            store.state.conn = conn;
+            store.applyDebugLogStatus(logs);
+          },
+          true
+        );
       }
     };
   });
@@ -233,6 +252,11 @@ function bindGlobalEvents(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-switch]").forEach((btn) => {
     btn.onclick = () => {
       const id = btn.dataset.switch;
+      if (id === "debug_logging") {
+        void store.setDebugLogging(!store.state.debugLogsEnabled);
+        return;
+      }
+
       const st = store.state.deviceState;
       if (!st) return;
 
@@ -297,6 +321,10 @@ async function bootstrap(): Promise<void> {
   renderApp();
 
   await store.runAction("Inicialización", async () => {
+    if (store.state.debugLogsEnabled) {
+      const logStatus = await store.api.setDebugLogging(true);
+      store.applyDebugLogStatus(logStatus);
+    }
     await store.refreshAll(false);
     store.logEvent("Sesión inicializada", {
       backend: store.state.conn.backend_kind,

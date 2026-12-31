@@ -2,8 +2,10 @@ import type { Xm6ApiClient } from "../api";
 import type {
   BackendConnectionInfo,
   BluetoothDeviceInfo,
+  DebugLogStatus,
   DeviceState,
   EventLogEntry,
+  LogFilterKind,
   NoiseControlMode,
   Profile,
   TabId,
@@ -17,6 +19,10 @@ export interface ToastMessage {
 export interface AppState {
   tab: TabId;
   devMode: boolean;
+  debugLogsEnabled: boolean;
+  debugLogPath: string;
+  debugLogEntries: string[];
+  logFilter: LogFilterKind;
   quickOpen: boolean;
   connectionModalOpen: boolean;
   loading: boolean;
@@ -35,7 +41,7 @@ type Listener = () => void;
 
 /**
  * Almacén centralizado del frontend: gestiona estado de conexión, errores explícitos,
- * estados de carga y sincronización con `Xm6ApiClient`.
+ * estados de carga, logs de desarrollo y sincronización con `Xm6ApiClient`.
  */
 export class AppStore {
   readonly api: Xm6ApiClient;
@@ -45,9 +51,15 @@ export class AppStore {
 
   constructor(api: Xm6ApiClient) {
     this.api = api;
+    const savedDebugLogs =
+      typeof localStorage !== "undefined" && localStorage.getItem("xm6_debug_logs") === "true";
     this.state = {
       tab: "noise",
       devMode: typeof localStorage !== "undefined" && localStorage.getItem("xm6_dev") === "true",
+      debugLogsEnabled: savedDebugLogs,
+      debugLogPath: "",
+      debugLogEntries: [],
+      logFilter: "all",
       quickOpen: false,
       connectionModalOpen: false,
       loading: true,
@@ -59,6 +71,8 @@ export class AppStore {
         connected: false,
         target_label: "Conectando...",
         protocol_log_tail: [],
+        debug_logging_enabled: savedDebugLogs,
+        log_file_path: "",
       },
       profiles: [],
       discovered: [],
@@ -89,6 +103,23 @@ export class AppStore {
     if (this.state.events.length > 30) this.state.events.pop();
   }
 
+  applyDebugLogStatus(status: DebugLogStatus): void {
+    this.state.debugLogsEnabled = status.enabled;
+    this.state.debugLogPath = status.log_file_path;
+    this.state.debugLogEntries = status.entries;
+    this.state.conn.debug_logging_enabled = status.enabled;
+    this.state.conn.log_file_path = status.log_file_path;
+    this.state.conn.protocol_log_tail = status.entries;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("xm6_debug_logs", String(status.enabled));
+    }
+  }
+
+  setLogFilter(filter: LogFilterKind): void {
+    this.state.logFilter = filter;
+    this.notify();
+  }
+
   showToast(text: string, isError = false): void {
     this.state.toast = { text, isError };
     this.notify();
@@ -117,8 +148,64 @@ export class AppStore {
     this.notify();
   }
 
+  /** Activa o desactiva los logs detallados de desarrollo en memoria y archivo `xm6-app.log`. */
+  async setDebugLogging(enabled: boolean): Promise<void> {
+    await this.runAction(
+      "Logs de desarrollo",
+      async () => {
+        const status = await this.api.setDebugLogging(enabled);
+        this.applyDebugLogStatus(status);
+        this.logEvent(`Logs de desarrollo ${enabled ? "activados" : "desactivados"}`, {
+          enabled: status.enabled,
+          log_file_path: status.log_file_path,
+        });
+        this.showToast(
+          enabled
+            ? `Logs activados en ${status.log_file_path || "xm6-app.log"}`
+            : "Logs detallados desactivados"
+        );
+      },
+      true
+    );
+  }
+
+  /** Recarga las entradas de log desde el backend. */
+  async refreshDebugLogs(silent = false): Promise<void> {
+    if (silent) {
+      try {
+        const status = await this.api.getDebugLogs();
+        this.applyDebugLogStatus(status);
+        this.notify();
+      } catch {
+        // Silencioso en refrescos secundarios tras otras acciones.
+      }
+      return;
+    }
+    await this.runAction(
+      "Actualizar logs",
+      async () => {
+        const status = await this.api.getDebugLogs();
+        this.applyDebugLogStatus(status);
+      },
+      true
+    );
+  }
+
+  /** Limpia el búfer de logs en memoria y trunca el archivo en disco. */
+  async clearDebugLogs(): Promise<void> {
+    await this.runAction(
+      "Limpiar logs",
+      async () => {
+        const status = await this.api.clearDebugLogs();
+        this.applyDebugLogStatus(status);
+        this.showToast("Registro de logs limpiado");
+      },
+      true
+    );
+  }
+
   /** Envuelve cualquier operación hacia el backend con estado de carga y manejo de errores claro. */
-  async runAction(label: string, fn: () => Promise<void>): Promise<void> {
+  async runAction(label: string, fn: () => Promise<void>, skipLogRefresh = false): Promise<void> {
     this.state.busyAction = label;
     this.state.lastError = null;
     this.notify();
@@ -130,6 +217,14 @@ export class AppStore {
       this.logEvent(`Error en ${label}`, { error: msg });
       this.showToast(`${label}: ${msg}`, true);
     } finally {
+      if (!skipLogRefresh && (this.state.debugLogsEnabled || this.state.tab === "monitor")) {
+        try {
+          const status = await this.api.getDebugLogs();
+          this.applyDebugLogStatus(status);
+        } catch {
+          // No bloquear el cierre de la acción si falla la lectura auxiliar de logs.
+        }
+      }
       this.state.busyAction = null;
       this.notify();
     }
@@ -142,6 +237,9 @@ export class AppStore {
       this.api.listProfiles(),
     ]);
     this.state.conn = conn;
+    this.state.debugLogsEnabled = conn.debug_logging_enabled;
+    this.state.debugLogPath = conn.log_file_path;
+    this.state.debugLogEntries = conn.protocol_log_tail;
     this.state.deviceState = deviceState;
     this.state.profiles = profiles;
     this.state.loading = false;

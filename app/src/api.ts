@@ -3,6 +3,7 @@ import type {
   AutoPowerOffTimeout,
   BackendConnectionInfo,
   BluetoothDeviceInfo,
+  DebugLogStatus,
   DeviceState,
   DseeMode,
   EqPresetId,
@@ -54,10 +55,16 @@ export function isTauriRuntime(): boolean {
 }
 
 /**
- * Cliente tipado que mapea 1:1 los 23 comandos `#[tauri::command]` de `app/src-tauri/src/lib.rs`.
+ * Cliente tipado que mapea 1:1 los comandos `#[tauri::command]` de `app/src-tauri/src/lib.rs`.
  * Incluye un respaldo en memoria para pruebas unitarias (`vitest`) y vista previa web (`vite`).
  */
 export class Xm6ApiClient {
+  private mockDebugLogging = false;
+  private readonly mockLogPath = "~/.config/sony-xm6-control/xm6-app.log (simulador)";
+  private mockLogs: string[] = [
+    "[00:00:00.000] [NOTE] Simulador local activo (fuera de Tauri)",
+  ];
+
   private mockState: DeviceState = {
     info: {
       model_name: "WH-1000XM6",
@@ -113,6 +120,22 @@ export class Xm6ApiClient {
     },
   ];
 
+  private pushMockLog(level: "APP" | "CMD" | "ERR", message: string): void {
+    if (!this.mockDebugLogging && level === "CMD") return;
+    const ts = new Date().toISOString().slice(11, 23);
+    this.mockLogs.push(`[${ts}] [${level}] ${message}`);
+    if (this.mockLogs.length > 400) this.mockLogs.shift();
+  }
+
+  private mockDebugStatus(): DebugLogStatus {
+    return {
+      enabled: this.mockDebugLogging,
+      log_file_path: this.mockLogPath,
+      entry_count: this.mockLogs.length,
+      entries: [...this.mockLogs],
+    };
+  }
+
   /** Ejecuta `invoke` de `@tauri-apps/api/core` con captura y normalización explícita de errores. */
   private async invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
     try {
@@ -129,12 +152,37 @@ export class Xm6ApiClient {
       backend_kind: "mock",
       connected: true,
       target_label: "WH-1000XM6 (Simulador Web)",
-      protocol_log_tail: ["[preview] Simulador local activo (fuera de Tauri)"],
+      protocol_log_tail: [...this.mockLogs],
+      debug_logging_enabled: this.mockDebugLogging,
+      log_file_path: this.mockLogPath,
     };
+  }
+
+  async setDebugLogging(enabled: boolean): Promise<DebugLogStatus> {
+    if (isTauriRuntime()) return this.invokeTauri("set_debug_logging", { enabled });
+    this.mockDebugLogging = enabled;
+    this.pushMockLog(
+      "APP",
+      `Logs de desarrollo ${enabled ? "ACTIVADOS" : "DESACTIVADOS"} (archivo: ${this.mockLogPath})`
+    );
+    return this.mockDebugStatus();
+  }
+
+  async getDebugLogs(): Promise<DebugLogStatus> {
+    if (isTauriRuntime()) return this.invokeTauri("get_debug_logs");
+    return this.mockDebugStatus();
+  }
+
+  async clearDebugLogs(): Promise<DebugLogStatus> {
+    if (isTauriRuntime()) return this.invokeTauri("clear_debug_logs");
+    this.mockLogs = [];
+    this.pushMockLog("APP", "Registro de logs limpiado");
+    return this.mockDebugStatus();
   }
 
   async scanDevices(): Promise<BluetoothDeviceInfo[]> {
     if (isTauriRuntime()) return this.invokeTauri("scan_devices");
+    this.pushMockLog("CMD", "scan_devices -> OK (1ms)");
     return [
       {
         name: "WH-1000XM6 (Simulado)",
@@ -149,16 +197,19 @@ export class Xm6ApiClient {
 
   async connectMock(): Promise<DeviceState> {
     if (isTauriRuntime()) return this.invokeTauri("connect_mock");
+    this.pushMockLog("CMD", "connect_mock -> OK (1ms)");
     return structuredClone(this.mockState);
   }
 
   async connectDaemon(endpoint?: string): Promise<DeviceState> {
     if (isTauriRuntime()) return this.invokeTauri("connect_daemon", { endpoint: endpoint ?? null });
+    this.pushMockLog("CMD", "connect_daemon -> OK (1ms)");
     return structuredClone(this.mockState);
   }
 
   async connectDirect(address?: string): Promise<DeviceState> {
     if (isTauriRuntime()) return this.invokeTauri("connect_direct", { address: address ?? null });
+    this.pushMockLog("CMD", "connect_direct -> OK (1ms)");
     return structuredClone(this.mockState);
   }
 
@@ -170,6 +221,7 @@ export class Xm6ApiClient {
   async setNoiseControl(state: NoiseControlState): Promise<NoiseControlState> {
     if (isTauriRuntime()) return this.invokeTauri("set_noise_control", { state });
     this.mockState.noise_control = { ...state };
+    this.pushMockLog("CMD", `set_noise_control (${state.mode}) -> OK (2ms)`);
     return { ...state };
   }
 

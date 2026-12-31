@@ -130,7 +130,18 @@ export interface BackendConnectionInfo {
   connected: boolean;
   target_label: string;
   protocol_log_tail: string[];
+  debug_logging_enabled: boolean;
+  log_file_path: string;
 }
+
+export interface DebugLogStatus {
+  enabled: boolean;
+  log_file_path: string;
+  entry_count: number;
+  entries: string[];
+}
+
+export type LogFilterKind = "all" | "cmd" | "protocol" | "error";
 
 export interface EventLogEntry {
   ts: string;
@@ -150,6 +161,10 @@ export interface PresetMeta {
 
 export const EQ_PRESET_CATALOG: PresetMeta[] = [
   { id: "off", label: "Off", editable: false },
+  { id: "heavy", label: "Heavy", editable: false },
+  { id: "clear", label: "Clear", editable: false },
+  { id: "hard", label: "Hard", editable: false },
+  { id: "soft", label: "Soft", editable: false },
   { id: "bright", label: "Bright", editable: false },
   { id: "excited", label: "Excited", editable: false },
   { id: "mellow", label: "Mellow", editable: false },

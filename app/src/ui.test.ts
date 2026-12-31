@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { humanizeBackendError, Xm6ApiClient } from "./api";
 import { buildEqCurveSvg } from "./eq_svg";
 import { getBatteryTone, renderBatteryCard } from "./modules/battery";
+import { filterLogLines } from "./modules/connection";
 import { resolveThemeMode } from "./theme/theme";
 import { formatEqPresetLabel, isEditablePreset } from "./types";
 
@@ -30,6 +31,8 @@ describe("Frontend modular XM6", () => {
   it("identifica presets editables y ejecuta flujo completo contra respaldo mock", async () => {
     expect(isEditablePreset("custom")).toBe(true);
     expect(isEditablePreset("vocal")).toBe(false);
+    expect(formatEqPresetLabel("heavy")).toBe("Heavy");
+    expect(formatEqPresetLabel("soft")).toBe("Soft");
     expect(formatEqPresetLabel({ unknown: 0xa3 })).toBe("Desconocido (0xA3)");
 
     const client = new Xm6ApiClient();
@@ -48,5 +51,32 @@ describe("Frontend modular XM6", () => {
     const eq = await client.setEqBands("custom1", [2, 1, 0, 0, 1, 1, 2, 2, 1, 0]);
     expect(eq.preset).toBe("custom1");
     expect(eq.bands_db[0]).toBe(2);
+  });
+
+  it("gestiona logs de desarrollo (activar, leer, filtrar y limpiar)", async () => {
+    const client = new Xm6ApiClient();
+    const initial = await client.getDebugLogs();
+    expect(initial.enabled).toBe(false);
+
+    const enabled = await client.setDebugLogging(true);
+    expect(enabled.enabled).toBe(true);
+    expect(enabled.entries.some((l) => l.includes("ACTIVADOS"))).toBe(true);
+
+    await client.setNoiseControl({
+      mode: "noise_cancelling",
+      ambient_level: 0,
+      focus_on_voice: false,
+      auto_ambient: false,
+      adaptive_sensitivity: "standard",
+    });
+
+    const afterCmd = await client.getDebugLogs();
+    expect(filterLogLines(afterCmd.entries, "cmd").some((l) => l.includes("set_noise_control"))).toBe(true);
+    expect(filterLogLines(afterCmd.entries, "protocol").some((l) => l.includes("[NOTE]"))).toBe(true);
+    expect(filterLogLines(["[00:00:01.000] [ERR] timeout"], "error")).toHaveLength(1);
+
+    const cleared = await client.clearDebugLogs();
+    expect(cleared.entry_count).toBe(1);
+    expect(cleared.entries[0]).toContain("limpiado");
   });
 });
