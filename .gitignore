@@ -1,7 +1,7 @@
 # Rust / Cargo build outputs
 /target/
 /app/src-tauri/target/
-/app/src-tauri/gen/
+/app/src-tauri/gen/schemas/
 
 # Node / Vite frontend build outputs
 /app/node_modules/

@@ -17,12 +17,16 @@ tauri-build = { version = "2", features = [] }
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 xm6-core = { path = "../../crates/xm6-core" }
 xm6-transport = { path = "../../crates/xm6-transport" }
 xm6-daemon = { path = "../../crates/xm6-daemon" }
 
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
 xm6-mobile = { path = "../../crates/xm6-mobile", features = ["jni"] }

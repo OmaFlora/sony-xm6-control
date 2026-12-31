@@ -19,10 +19,9 @@ use xm6_core::{
     SpeakToChatState, SystemSettings, Xm6Client,
 };
 use xm6_daemon::{default_ipc_endpoint, IpcClient};
-use xm6_transport::{
-    discover_devices, find_default_xm6_address, open_native_transport, DynamicTransport,
-    MockTransport,
-};
+#[cfg(not(target_os = "android"))]
+use xm6_transport::{discover_devices, find_default_xm6_address, open_native_transport};
+use xm6_transport::{DynamicTransport, MockTransport};
 
 /// Límite de líneas retenidas en memoria para el visor de logs de la GUI.
 const MAX_PROTOCOL_LOG_LINES: usize = 400;
@@ -292,17 +291,20 @@ impl AppBackend {
     /// Inicializa la app intentando conectar primero a un `xm6d` en ejecución; si no existe,
     /// arranca directamente sobre el simulador [`MockTransport`] para ofrecer UI usable al instante.
     pub fn bootstrap(profiles: ProfileStore) -> Self {
-        let logger = Arc::new(RingHexLogger::with_log_file(log_file_for_store(&profiles)));
-        let endpoint = default_ipc_endpoint();
-        if let Ok(mut ipc) = IpcClient::connect(&endpoint) {
-            if let Ok(IpcPayload::State(state)) = ipc.request(IpcCommand::GetState) {
-                logger.log_note(&format!("Conectado automáticamente a xm6d en {endpoint}"));
-                return Self {
-                    link: ActiveLink::Daemon { endpoint, ipc },
-                    profiles,
-                    logger,
-                    last_state: state,
-                };
+        #[cfg(not(target_os = "android"))]
+        {
+            let logger = Arc::new(RingHexLogger::with_log_file(log_file_for_store(&profiles)));
+            let endpoint = default_ipc_endpoint();
+            if let Ok(mut ipc) = IpcClient::connect(&endpoint) {
+                if let Ok(IpcPayload::State(state)) = ipc.request(IpcCommand::GetState) {
+                    logger.log_note(&format!("Conectado automáticamente a xm6d en {endpoint}"));
+                    return Self {
+                        link: ActiveLink::Daemon { endpoint, ipc },
+                        profiles,
+                        logger,
+                        last_state: state,
+                    };
+                }
             }
         }
         Self::new_mock(profiles)
@@ -416,7 +418,14 @@ impl AppBackend {
 
     /// Escanea dispositivos Bluetooth emparejados en el SO (si falla o no hay adaptador, devuelve error).
     pub fn scan_devices(&self) -> Result<Vec<BluetoothDeviceInfo>, String> {
-        discover_devices().map_err(|e| e.to_string())
+        #[cfg(target_os = "android")]
+        {
+            crate::android_bt::discover_android_devices()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            discover_devices().map_err(|e| e.to_string())
+        }
     }
 
     /// Cambia el backend activo al simulador [`MockTransport`] y devuelve su estado inicial.
@@ -461,11 +470,28 @@ impl AppBackend {
     /// `EBUSY`/`ECONNREFUSED` en el canal único del Sony WH-1000XM6.
     pub fn connect_direct(&mut self, address: Option<String>) -> Result<DeviceState, String> {
         self.release_direct_link();
-        let addr = match address {
-            Some(a) => a,
-            None => find_default_xm6_address().map_err(|e| e.to_string())?,
+        #[cfg(target_os = "android")]
+        let (addr, transport) = {
+            let addr = match address {
+                Some(a) => a,
+                None => {
+                    let devices = crate::android_bt::discover_android_devices()?;
+                    xm6_transport::select_default_xm6_address(&devices)
+                        .map_err(|e| e.to_string())?
+                }
+            };
+            let transport = crate::android_bt::open_android_transport(&addr)?;
+            (addr, transport)
         };
-        let transport = open_native_transport(&addr, None).map_err(|e| e.to_string())?;
+        #[cfg(not(target_os = "android"))]
+        let (addr, transport) = {
+            let addr = match address {
+                Some(a) => a,
+                None => find_default_xm6_address().map_err(|e| e.to_string())?,
+            };
+            let transport = open_native_transport(&addr, None).map_err(|e| e.to_string())?;
+            (addr, transport)
+        };
         let mut client = Xm6Client::new(DynamicTransport(transport))
             .with_logger(Arc::clone(&self.logger) as Arc<dyn ProtocolLogger>);
         let info = client.connect_and_init().map_err(|e| e.to_string())?;

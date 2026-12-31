@@ -6,6 +6,10 @@
 /// Estado de aplicación, gestor de conexiones y logger hexadecimal en memoria.
 pub mod state;
 
+#[cfg(target_os = "android")]
+/// Puente JNI Bluetooth RFCOMM y directorio de almacenamiento en Android.
+pub mod android_bt;
+
 #[cfg(desktop)]
 /// Icono y menú de acceso rápido en la bandeja del sistema (Desktop).
 pub mod tray;
@@ -319,8 +323,13 @@ async fn import_profile_json(
 /// Punto de entrada multiplataforma (Desktop y Android Tauri v2 Mobile).
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "android")]
+    let profiles_dir = android_bt::app_profiles_dir();
+    #[cfg(not(target_os = "android"))]
+    let profiles_dir = ProfileStore::default_dir();
+
     let backend: SharedBackend = Arc::new(Mutex::new(AppBackend::bootstrap(ProfileStore::new(
-        ProfileStore::default_dir(),
+        profiles_dir,
     ))));
 
     tauri::Builder::default()

@@ -89,7 +89,7 @@ class Xm6BluetoothBridge(
     @SuppressLint("MissingPermission")
     fun connect(): Int {
         if (connected.get()) return 0
-        if (!hasConnectPermission(context)) return -1
+        if (!hasConnectPermission(context)) return -4
 
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter = manager?.adapter ?: return -1
