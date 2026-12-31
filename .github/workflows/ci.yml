@@ -1,0 +1,93 @@
+name: CI Multiplataforma (Linux, Windows, macOS, Android)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux (BlueZ D-Bus + RFCOMM + Unix IPC)
+            os: ubuntu-latest
+            run_docs: true
+          - name: Windows (Winsock AF_BTH + Named Pipe IPC)
+            os: windows-latest
+            run_docs: false
+          - name: macOS (IOBluetooth RFCOMM + Unix IPC)
+            os: macos-latest
+            run_docs: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Clippy (strict)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Clippy xm6-mobile (with JNI feature)
+        run: cargo clippy -p xm6-mobile --features jni --all-targets -- -D warnings
+
+      - name: Run workspace test suite
+        run: cargo test --workspace
+
+      - name: Build release binaries & FFI library
+        run: cargo build --workspace --release
+
+      - name: Verify Rustdoc (zero broken links/warnings)
+        if: matrix.run_docs
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --workspace --no-deps --document-private-items
+
+  android:
+    name: Android Cross-Compilation (aarch64 + armv7)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify xm6-core compiles unchanged for Android (aarch64 + armv7)
+        run: |
+          cargo check -p xm6-core --target aarch64-linux-android
+          cargo check -p xm6-core --target armv7-linux-androideabi
+
+      - name: Verify xm6-mobile (with JNI) compiles for Android (aarch64 + armv7)
+        run: |
+          cargo check -p xm6-mobile --features jni --target aarch64-linux-android
+          cargo check -p xm6-mobile --features jni --target armv7-linux-androideabi
+
+      - name: Build native Android shared library (libxm6_mobile.so) with NDK
+        run: |
+          NDK_BIN="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          if [ -d "$NDK_BIN" ]; then
+            export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android29-clang"
+            export CARGO_TARGET_AARCH64_LINUX_ANDROID_AR="$NDK_BIN/llvm-ar"
+            cargo build -p xm6-mobile --features jni --release --target aarch64-linux-android
+            ls -lh target/aarch64-linux-android/release/libxm6_mobile.so
+          else
+            echo "Android NDK not preinstalled on runner; cargo check verified both Android targets."
+          fi

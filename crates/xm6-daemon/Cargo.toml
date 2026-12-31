@@ -1,0 +1,23 @@
+[package]
+name = "xm6-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared local daemon (xm6d) and IPC v1 client/server for Sony WH-1000XM6"
+
+[[bin]]
+name = "xm6d"
+path = "src/main.rs"
+
+[dependencies]
+xm6-core.workspace = true
+xm6-transport.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

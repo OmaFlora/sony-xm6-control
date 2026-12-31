@@ -1,0 +1,19 @@
+[package]
+name = "xm6-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Command-line controller for Sony WH-1000XM6 headphones"
+
+[[bin]]
+name = "xm6"
+path = "src/main.rs"
+
+[dependencies]
+xm6-core.workspace = true
+xm6-transport.workspace = true
+xm6-daemon.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

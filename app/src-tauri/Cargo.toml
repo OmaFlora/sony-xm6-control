@@ -1,0 +1,24 @@
+[package]
+name = "xm6-app"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Tauri v2 Desktop and Android GUI backend for Sony WH-1000XM6 Control"
+
+[lib]
+name = "xm6_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+xm6-core = { path = "../../crates/xm6-core" }
+xm6-transport = { path = "../../crates/xm6-transport" }
+xm6-daemon = { path = "../../crates/xm6-daemon" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+xm6-mobile = { path = "../../crates/xm6-mobile", features = ["jni"] }

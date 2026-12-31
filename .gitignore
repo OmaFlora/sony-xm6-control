@@ -1,0 +1,15 @@
+# Rust / Cargo build outputs
+/target/
+/app/src-tauri/target/
+/app/src-tauri/gen/
+
+# Node / Vite frontend build outputs
+/app/node_modules/
+/app/dist/
+
+# Logs, local runtime sockets and OS artifacts
+*.log
+*.sock
+.DS_Store
+Thumbs.db
+.xm6-profiles/

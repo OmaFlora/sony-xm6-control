@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Sony WH-1000XM6 Control necesita acceso Bluetooth para comunicarse por RFCOMM (MDR v2) con tus auriculares.</string>
+  <key>NSBluetoothPeripheralUsageDescription</key>
+  <string>Sony WH-1000XM6 Control necesita acceso Bluetooth para controlar tus auriculares Sony WH-1000XM6.</string>
+</dict>
+</plist>

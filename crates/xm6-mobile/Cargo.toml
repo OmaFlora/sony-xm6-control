@@ -1,0 +1,20 @@
+[package]
+name = "xm6-mobile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "C FFI v1 and Android JNI/Kotlin RFCOMM bridge for Sony WH-1000XM6"
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[features]
+default = []
+jni = ["dep:jni"]
+
+[dependencies]
+xm6-core.workspace = true
+xm6-transport.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jni = { version = "0.21", optional = true }

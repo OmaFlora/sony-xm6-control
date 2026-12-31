@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/xm6-core",
+    "crates/xm6-transport",
+    "crates/xm6-daemon",
+    "crates/xm6-cli",
+    "crates/xm6-mobile",
+]
+exclude = ["app/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+clap = { version = "4", features = ["derive"] }
+libc = "0.2"
+zbus = { version = "5", features = ["blocking-api"] }
+cc = "1"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinSock",
+    "Win32_Devices_Bluetooth",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Pipes",
+    "Win32_System_Console",
+    "Win32_System_IO",
+] }
+xm6-core = { path = "crates/xm6-core" }
+xm6-transport = { path = "crates/xm6-transport" }
+xm6-daemon = { path = "crates/xm6-daemon" }

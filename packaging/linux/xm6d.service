@@ -1,0 +1,14 @@
+[Unit]
+Description=Sony WH-1000XM6 Control Shared RFCOMM Daemon (xm6d)
+Documentation=https://github.com/sony-xm6-control/sony-xm6-control
+After=dbus.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/xm6d
+Restart=on-failure
+RestartSec=3
+Environment=XDG_RUNTIME_DIR=%t
+
+[Install]
+WantedBy=default.target

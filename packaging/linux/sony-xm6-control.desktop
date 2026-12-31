@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sony WH-1000XM6 Control
+GenericName=Controlador de Auriculares Bluetooth
+Comment=Controla ANC, Sonido Ambiente, EQ de 10 bandas, DSEE Extreme, Speak-to-Chat, perfiles y Multipoint en Sony WH-1000XM6
+Exec=xm6-app
+Icon=sony-xm6-control
+Terminal=false
+Categories=AudioVideo;Audio;Settings;HardwareSettings;
+Keywords=sony;xm6;wh-1000xm6;bluetooth;anc;equalizer;audio;
+StartupNotify=true

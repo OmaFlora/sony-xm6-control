@@ -1,0 +1,24 @@
+[package]
+name = "xm6-transport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Cross-platform Bluetooth RFCOMM transport backends for Sony WH-1000XM6"
+
+[dependencies]
+xm6-core.workspace = true
+thiserror.workspace = true
+
+[build-dependencies]
+cc.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+zbus.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,21 @@
+{
+  "name": "sony-xm6-control-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Interfaz gráfica Tauri v2 (Desktop + Android) con estética híbrida Material Design 3 × Sony Hi-Fi para Sony WH-1000XM6",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.2.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}
