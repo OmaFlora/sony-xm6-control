@@ -8,6 +8,7 @@ import {
   Server,
   X,
 } from "lucide-react";
+import { MOTION_TRANSITION } from "../lib/motion";
 import { type AppStore, useAppStore } from "../state/store";
 
 export function ConnectionModal({ store }: { store: AppStore }) {
@@ -37,7 +38,7 @@ export function ConnectionModal({ store }: { store: AppStore }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={MOTION_TRANSITION}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               store.setConnectionModalOpen(false);
@@ -49,7 +50,7 @@ export function ConnectionModal({ store }: { store: AppStore }) {
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            transition={MOTION_TRANSITION}
           >
             <div className="card-head" style={{ alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

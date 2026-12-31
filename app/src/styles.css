@@ -931,6 +931,41 @@ body {
   gap: 16px;
 }
 
+/* --- Reordenamiento táctil de perfiles (@dnd-kit/react, 400ms) --- */
+.drag-handle-btn {
+  width: 34px;
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+  padding: 0;
+}
+.drag-handle-btn:hover {
+  color: var(--md-on-surface);
+  background: var(--md-surface-container-highest);
+}
+.drag-handle-btn:active {
+  cursor: grabbing;
+}
+.profile-card-sortable {
+  transition:
+    box-shadow var(--xm6-motion-base) var(--xm6-ease),
+    background-color var(--xm6-motion-base) var(--xm6-ease);
+}
+.profile-card-sortable.is-dragging {
+  position: relative;
+  z-index: 25;
+  box-shadow: var(--xm6-shadow);
+  background: var(--md-surface-container-highest);
+}
+
 /* --- Barra rápida de perfiles --- */
 .quick-profiles-bar {
   display: flex;

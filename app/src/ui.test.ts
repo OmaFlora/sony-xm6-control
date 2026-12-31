@@ -2,10 +2,29 @@ import { describe, expect, it } from "vitest";
 import { humanizeBackendError, Xm6ApiClient } from "./api";
 import { buildEqCurveSvg } from "./eq_svg";
 import { classifyLogLine, filterLogLines, getBatteryTone } from "./lib/helpers";
+import { ANIMATION_MS, MOTION_TRANSITION, NUMBER_FLOW_TIMING } from "./lib/motion";
+import { AppStore } from "./state/store";
 import { COLOR_SEEDS, resolveThemeMode } from "./theme/theme";
 import { formatEqPresetLabel, isEditablePreset } from "./types";
 
 describe("Frontend React modular XM6", () => {
+  it("mantiene todas las constantes de animación sincronizadas en 400ms", () => {
+    expect(ANIMATION_MS).toBe(400);
+    expect(MOTION_TRANSITION.duration).toBe(0.4);
+    expect(NUMBER_FLOW_TIMING.duration).toBe(400);
+  });
+
+  it("reordena perfiles guardados para priorizar el perfil #1 en acceso rápido", async () => {
+    const store = new AppStore(new Xm6ApiClient());
+    await store.refreshAll(false);
+    expect(store.state.profiles.length).toBeGreaterThanOrEqual(2);
+    const first = store.state.profiles[0].name;
+    const second = store.state.profiles[1].name;
+
+    store.reorderProfiles(0, 1);
+    expect(store.state.profiles[0].name).toBe(second);
+    expect(store.state.profiles[1].name).toBe(first);
+  });
   it("genera curva SVG válida de 10 bandas y acota valores fuera de rango", () => {
     const svg = buildEqCurveSvg([-10, -4, -2, 0, 1, 2, 3, 4, 5, 12]);
     expect(svg).toContain("<svg");

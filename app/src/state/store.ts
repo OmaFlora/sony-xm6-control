@@ -278,6 +278,64 @@ export class AppStore {
     }
   }
 
+  private readSavedProfileOrder(): string[] {
+    if (typeof localStorage === "undefined") return [];
+    try {
+      const raw = localStorage.getItem("xm6_profile_order");
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveProfileOrder(profiles: Profile[]): void {
+    if (typeof localStorage === "undefined") return;
+    try {
+      localStorage.setItem(
+        "xm6_profile_order",
+        JSON.stringify(profiles.map((p) => p.name))
+      );
+    } catch {
+      // Ignorar si el almacenamiento local no está disponible.
+    }
+  }
+
+  private sortProfilesBySavedOrder(profiles: Profile[]): Profile[] {
+    const saved = this.readSavedProfileOrder();
+    if (saved.length === 0) return profiles;
+    const rank = new Map(saved.map((name, idx) => [name, idx]));
+    return [...profiles].sort((a, b) => {
+      const ra = rank.get(a.name) ?? Number.MAX_SAFE_INTEGER;
+      const rb = rank.get(b.name) ?? Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  }
+
+  /** Reordena los perfiles guardados y persiste la prioridad (el índice 0 es el acceso rápido #1). */
+  reorderProfiles(fromIndex: number, toIndex: number): void {
+    const list = this.state.profiles;
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= list.length ||
+      toIndex >= list.length
+    ) {
+      return;
+    }
+    const next = [...list];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    this.state.profiles = next;
+    this.saveProfileOrder(next);
+    this.logEvent(`Orden de perfiles actualizado (#1: ${next[0]?.name ?? "-"})`, {
+      order: next.map((p) => p.name),
+    });
+    this.notify();
+  }
+
   async refreshAll(forceRefresh = false): Promise<void> {
     const [conn, deviceState, profiles] = await Promise.all([
       this.api.getConnectionInfo(),
@@ -289,7 +347,7 @@ export class AppStore {
     this.state.debugLogPath = conn.log_file_path;
     this.state.debugLogEntries = conn.protocol_log_tail;
     this.state.deviceState = deviceState;
-    this.state.profiles = profiles;
+    this.state.profiles = this.sortProfilesBySavedOrder(profiles);
     this.state.loading = false;
     this.rememberAmbientLevel(deviceState.noise_control);
     this.notify();
@@ -477,7 +535,7 @@ export class AppStore {
       const trimmed = name.trim();
       if (!trimmed) throw new Error("Indica un nombre válido (letras, números, '-' o '_').");
       const saved = await this.api.saveCurrentProfile(trimmed, description?.trim() || null);
-      this.state.profiles = await this.api.listProfiles();
+      this.state.profiles = this.sortProfilesBySavedOrder(await this.api.listProfiles());
       this.logEvent(`Perfil '${saved.name}' guardado`, saved);
       this.showToast(`Perfil '${saved.name}' guardado`);
     });
@@ -486,7 +544,8 @@ export class AppStore {
   async deleteProfile(name: string): Promise<void> {
     await this.runAction("Eliminar perfil", async () => {
       await this.api.deleteProfile(name);
-      this.state.profiles = await this.api.listProfiles();
+      this.state.profiles = this.sortProfilesBySavedOrder(await this.api.listProfiles());
+      this.saveProfileOrder(this.state.profiles);
       this.showToast(`Perfil '${name}' eliminado`);
     });
   }
@@ -494,7 +553,7 @@ export class AppStore {
   async importProfile(json: string): Promise<void> {
     await this.runAction("Importar perfil", async () => {
       const imported = await this.api.importProfileJson(json);
-      this.state.profiles = await this.api.listProfiles();
+      this.state.profiles = this.sortProfilesBySavedOrder(await this.api.listProfiles());
       this.logEvent(`Perfil '${imported.name}' importado`, imported);
       this.showToast(`Perfil '${imported.name}' importado`);
     });

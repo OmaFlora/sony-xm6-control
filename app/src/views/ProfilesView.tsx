@@ -1,4 +1,6 @@
-import { type FormEvent, useMemo, useState } from "react";
+import { Feedback } from "@dnd-kit/dom";
+import { DragDropProvider } from "@dnd-kit/react";
+import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { motion } from "framer-motion";
 import {
   AudioWaveform,
@@ -6,22 +8,31 @@ import {
   Copy,
   Download,
   Ear,
+  GripVertical,
   MessageSquare,
   Play,
   Save,
   Shield,
   Sliders,
   Sparkles,
+  Star,
   Trash2,
   Upload,
   VolumeX,
 } from "lucide-react";
+import { type FormEvent, useMemo, useState } from "react";
+import { ANIMATION_EASE_CSS, ANIMATION_MS, MOTION_TRANSITION } from "../lib/motion";
 import { type AppStore, useAppStore } from "../state/store";
 import {
   formatEqPresetLabel,
   type DeviceState,
   type Profile,
 } from "../types";
+
+const DND_TRANSITION = {
+  duration: ANIMATION_MS,
+  easing: ANIMATION_EASE_CSS,
+} as const;
 
 function buildCurrentProfileJson(st: DeviceState): string {
   return JSON.stringify(
@@ -101,6 +112,104 @@ function ProfileSummaryPills({ profile }: { profile: Profile }) {
   );
 }
 
+function SortableProfileCard({
+  profile,
+  index,
+  onApply,
+  onDelete,
+}: {
+  profile: Profile;
+  index: number;
+  onApply: () => void;
+  onDelete: () => void;
+}) {
+  const { ref, handleRef, isDragging } = useSortable({
+    id: profile.name,
+    index,
+    transition: {
+      ...DND_TRANSITION,
+      idle: false,
+    },
+  });
+
+  return (
+    <section
+      ref={ref}
+      className={`card card-compact profile-card-sortable ${isDragging ? "is-dragging" : ""}`}
+    >
+      <div className="card-head" style={{ alignItems: "flex-start" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 10, minWidth: 0, flex: 1 }}>
+          <button
+            ref={handleRef}
+            type="button"
+            className="drag-handle-btn state-layer"
+            title="Arrastra para reordenar perfiles"
+            aria-label={`Reordenar perfil ${profile.name}`}
+          >
+            <GripVertical size={17} aria-hidden="true" />
+          </button>
+
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: "var(--md-primary-container)",
+                  color: "var(--md-on-primary-container)",
+                  flexShrink: 0,
+                }}
+              >
+                <Sparkles size={14} />
+              </span>
+              <div className="card-title" style={{ fontSize: 15 }}>
+                {profile.name}
+              </div>
+              {index === 0 && (
+                <span className="pill pill-primary" style={{ fontSize: 11 }}>
+                  <Star size={11} aria-hidden="true" />
+                  #1 Acceso rápido
+                </span>
+              )}
+            </div>
+            <p className="card-desc" style={{ marginTop: 4 }}>
+              {profile.description || "Perfil guardado"}
+            </p>
+            <ProfileSummaryPills profile={profile} />
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            className="btn btn-primary state-layer"
+            onClick={onApply}
+          >
+            <Play size={14} aria-hidden="true" />
+            Aplicar
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            className="btn btn-danger state-layer"
+            aria-label={`Eliminar perfil ${profile.name}`}
+            onClick={onDelete}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            Eliminar
+          </motion.button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function ProfilesView({
   store,
   state,
@@ -159,10 +268,16 @@ export function ProfilesView({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+      transition={MOTION_TRANSITION}
       className="grid-profiles"
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        {profiles.length > 1 && (
+          <div className="muted" style={{ fontSize: 12.5, paddingLeft: 4 }}>
+            Arrastra desde el icono lateral para reordenar: el primero aparece en <strong>Acceso rápido</strong>.
+          </div>
+        )}
+
         {profiles.length === 0 ? (
           <section className="card card-compact" style={{ alignItems: "flex-start" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -193,67 +308,34 @@ export function ProfilesView({
             </div>
           </section>
         ) : (
-          profiles.map((p, index) => (
-            <motion.section
-              key={p.name}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, delay: Math.min(index * 0.04, 0.2) }}
-              className="card card-compact"
-            >
-              <div className="card-head" style={{ alignItems: "flex-start" }}>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 10,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        background: "var(--md-primary-container)",
-                        color: "var(--md-on-primary-container)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Sparkles size={14} />
-                    </span>
-                    <div className="card-title" style={{ fontSize: 15 }}>
-                      {p.name}
-                    </div>
-                  </div>
-                  <p className="card-desc" style={{ marginTop: 4 }}>
-                    {p.description || "Perfil guardado"}
-                  </p>
-                  <ProfileSummaryPills profile={p} />
-                </div>
-
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    className="btn btn-primary state-layer"
-                    onClick={() => void store.applyProfile(p.name)}
-                  >
-                    <Play size={14} aria-hidden="true" />
-                    Aplicar
-                  </motion.button>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    className="btn btn-danger state-layer"
-                    aria-label={`Eliminar perfil ${p.name}`}
-                    onClick={() => void store.deleteProfile(p.name)}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                    Eliminar
-                  </motion.button>
-                </div>
-              </div>
-            </motion.section>
-          ))
+          <DragDropProvider
+            plugins={(defaults) => [
+              ...defaults,
+              Feedback.configure({
+                feedback: "move",
+                dropAnimation: DND_TRANSITION,
+              }),
+            ]}
+            onDragEnd={(event) => {
+              if (event.canceled) return;
+              const { source } = event.operation;
+              if (isSortable(source) && source.initialIndex !== source.index) {
+                store.reorderProfiles(source.initialIndex, source.index);
+              }
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {profiles.map((p, index) => (
+                <SortableProfileCard
+                  key={p.name}
+                  profile={p}
+                  index={index}
+                  onApply={() => void store.applyProfile(p.name)}
+                  onDelete={() => void store.deleteProfile(p.name)}
+                />
+              ))}
+            </div>
+          </DragDropProvider>
         )}
       </div>
 

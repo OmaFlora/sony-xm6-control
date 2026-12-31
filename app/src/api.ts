@@ -118,6 +118,20 @@ export class Xm6ApiClient {
       eq: { preset: "custom", bands_db: [1, 0, -1, 0, 1, 2, 1, 0, 1, 2] },
       dsee: "auto",
     },
+    {
+      schema_version: 1,
+      name: "oficina_ambiente",
+      description: "Sonido Ambiente 14/20 con enfoque en voz y EQ Clear",
+      noise_control: {
+        mode: "ambient",
+        ambient_level: 14,
+        focus_on_voice: true,
+        auto_ambient: false,
+        adaptive_sensitivity: "standard",
+      },
+      eq: { preset: "clear", bands_db: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      dsee: "auto",
+    },
   ];
 
   private pushMockLog(level: "APP" | "CMD" | "ERR", message: string): void {
