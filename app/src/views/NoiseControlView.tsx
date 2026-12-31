@@ -13,8 +13,11 @@ import {
   VolumeX,
   Wand2,
 } from "lucide-react";
+import { TextMorph } from "torph/react";
 import { HeadphoneHeroStage, M3Switch } from "../components/Primitives";
 import {
+  ANIMATION_EASE_CSS,
+  ANIMATION_MS,
   MOTION_TRANSITION,
   NUMBER_FLOW_OPACITY_TIMING,
   NUMBER_FLOW_TIMING,
@@ -497,7 +500,9 @@ export function NoiseControlView({
               className={`pill ${dsee === "auto" ? "pill-tertiary" : "pill-muted"}`}
             >
               <AudioWaveform size={13} aria-hidden="true" />
-              {dsee === "auto" ? "Auto (Activo)" : "Desactivado"}
+              <TextMorph duration={ANIMATION_MS} ease={ANIMATION_EASE_CSS}>
+                {dsee === "auto" ? "Auto (Activo)" : "Desactivado"}
+              </TextMorph>
             </span>
             <span className="muted" style={{ fontSize: 12 }}>
               {dsee === "auto"

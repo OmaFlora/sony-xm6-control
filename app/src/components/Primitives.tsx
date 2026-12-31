@@ -19,8 +19,11 @@ import {
   Volume2,
   Zap,
 } from "lucide-react";
+import { TextMorph } from "torph/react";
 import { describeConnection, getBatteryTone } from "../lib/helpers";
 import {
+  ANIMATION_EASE_CSS,
+  ANIMATION_MS,
   MOTION_TRANSITION,
   NUMBER_FLOW_OPACITY_TIMING,
   NUMBER_FLOW_TIMING,
@@ -524,10 +527,18 @@ export function HeadphoneHeroStage({
                 FW {state.info.firmware_version}
               </span>
             )}
-            <span className={`pill ${connPillClass}`}>{connInfo.label}</span>
+            <span className={`pill ${connPillClass}`}>
+              <TextMorph duration={ANIMATION_MS} ease={ANIMATION_EASE_CSS}>
+                {connInfo.label}
+              </TextMorph>
+            </span>
           </div>
 
-          <h2 className="hero-title">{copy.title}</h2>
+          <h2 className="hero-title">
+            <TextMorph duration={ANIMATION_MS} ease={ANIMATION_EASE_CSS}>
+              {copy.title}
+            </TextMorph>
+          </h2>
           <p className="hero-subtitle">{copy.description}</p>
 
           {mode === "ambient" && nc && (

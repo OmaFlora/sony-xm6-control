@@ -10,6 +10,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { useEffect } from "react";
+import { TextMorph } from "torph/react";
 import {
   BatteryChip,
   ColorSeedPicker,
@@ -18,6 +19,7 @@ import {
   ToastHost,
 } from "./components/Primitives";
 import { describeConnection, TABS } from "./lib/helpers";
+import { ANIMATION_EASE_CSS, ANIMATION_MS, MOTION_TRANSITION } from "./lib/motion";
 import { useAppStore, type AppStore } from "./state/store";
 import { useTheme, type ThemeController } from "./theme/theme";
 import type { NoiseControlMode, TabId } from "./types";
@@ -169,7 +171,7 @@ export function App({ store, theme }: { store: AppStore; theme: ThemeController 
                     <motion.span
                       layoutId="sidebar-active-pill"
                       className="nav-active-bg"
-                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      transition={MOTION_TRANSITION}
                       aria-hidden="true"
                     />
                   )}
@@ -210,7 +212,7 @@ export function App({ store, theme }: { store: AppStore; theme: ThemeController 
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 6 }}
-                transition={{ duration: 0.16 }}
+                transition={MOTION_TRANSITION}
               >
                 <div className="meta-row">
                   <span>Firmware</span>
@@ -254,7 +256,11 @@ export function App({ store, theme }: { store: AppStore; theme: ThemeController 
         <header className="top-bar">
           <div style={{ minWidth: 0 }}>
             <div className="top-title-group">
-              <h1 className="top-title">{activeTab.title}</h1>
+              <h1 className="top-title">
+                <TextMorph duration={ANIMATION_MS} ease={ANIMATION_EASE_CSS}>
+                  {activeTab.title}
+                </TextMorph>
+              </h1>
               {renderModePill()}
             </div>
             <p className="top-sub">{activeTab.subtitle}</p>
@@ -284,7 +290,7 @@ export function App({ store, theme }: { store: AppStore; theme: ThemeController 
               initial={{ opacity: 0, y: -10, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.96 }}
-              transition={{ type: "spring", stiffness: 460, damping: 32 }}
+              transition={MOTION_TRANSITION}
             >
               <div className="meta-row">
                 <div>
@@ -379,7 +385,7 @@ export function App({ store, theme }: { store: AppStore; theme: ThemeController 
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+                transition={MOTION_TRANSITION}
               >
                 {currentTabId === "noise" && <NoiseControlView store={store} state={st} />}
                 {currentTabId === "eq" && <EqualizerView store={store} state={st} />}
@@ -412,7 +418,7 @@ export function App({ store, theme }: { store: AppStore; theme: ThemeController 
                     <motion.span
                       layoutId="bottom-nav-pill"
                       className="bottom-nav-pill-bg"
-                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      transition={MOTION_TRANSITION}
                       aria-hidden="true"
                     />
                   )}

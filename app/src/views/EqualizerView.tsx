@@ -2,8 +2,11 @@ import NumberFlow from "@number-flow/react";
 import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
 import { Check, Pencil, RotateCcw, Sliders } from "lucide-react";
+import { TextMorph } from "torph/react";
 import { buildEqCurveSvg } from "../eq_svg";
 import {
+  ANIMATION_EASE_CSS,
+  ANIMATION_MS,
   MOTION_TRANSITION,
   NUMBER_FLOW_OPACITY_TIMING,
   NUMBER_FLOW_TIMING,
@@ -168,7 +171,11 @@ export function EqualizerView({
           </span>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <h2 className="card-title">{formatEqPresetLabel(eq.preset)}</h2>
+              <h2 className="card-title">
+                <TextMorph duration={ANIMATION_MS} ease={ANIMATION_EASE_CSS}>
+                  {formatEqPresetLabel(eq.preset)}
+                </TextMorph>
+              </h2>
               <span className={`pill ${editable ? "pill-primary" : "pill-muted"}`}>
                 {editable ? (
                   <>

@@ -11,6 +11,7 @@ import {
   Smartphone,
   Zap,
 } from "lucide-react";
+import { TextMorph } from "torph/react";
 import {
   BatteryRing,
   ColorSeedPicker,
@@ -18,6 +19,7 @@ import {
   ThemeModeSegmented,
 } from "../components/Primitives";
 import { getBatteryTone } from "../lib/helpers";
+import { ANIMATION_EASE_CSS, ANIMATION_MS, MOTION_TRANSITION } from "../lib/motion";
 import type { AppStore } from "../state/store";
 import type { ThemeController } from "../theme/theme";
 import type { AutoPowerOffTimeout, DeviceState } from "../types";
@@ -75,7 +77,7 @@ export function SystemView({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+      transition={MOTION_TRANSITION}
       style={{ display: "flex", flexDirection: "column", gap: 16 }}
     >
       <section className="card-tinted card-compact" aria-label="Estado de batería">
@@ -98,7 +100,9 @@ export function SystemView({
                 ) : (
                   <Zap size={13} aria-hidden="true" />
                 )}
-                {batteryStatusText}
+                <TextMorph duration={ANIMATION_MS} ease={ANIMATION_EASE_CSS}>
+                  {batteryStatusText}
+                </TextMorph>
               </span>
             </div>
 
