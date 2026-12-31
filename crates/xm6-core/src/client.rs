@@ -175,11 +175,74 @@ impl<T: BluetoothTransport> Xm6Client<T> {
         commands::parse_noise_control(&reply)
     }
 
-    /// Aplica una nueva configuración de control de ruido y relee el estado confirmado por el auricular.
+    /// Aplica una nueva configuración de control de ruido y devuelve el estado confirmado por el auricular.
+    ///
+    /// El WH-1000XM6 emite normalmente una notificación `0x69 0x19` (`NCASM_NTFY_PARAM`) justo tras
+    /// confirmar el `0x68 0x19`. Esperar brevemente esa notificación evita leer un estado obsoleto
+    /// antes de que el DSP complete la transición ANC ↔ Sonido Ambiente; si no llega, relee con `0x66 0x19`.
     pub fn set_noise_control(&mut self, state: NoiseControlState) -> Result<NoiseControlState> {
         let payload = commands::build_set_noise_control(state)?;
         self.send_command_ack_only(DataType::DataMdr, payload)?;
+        if let Some(confirmed) = self.wait_for_noise_control_notify(Duration::from_millis(200))? {
+            return Ok(confirmed);
+        }
         self.get_noise_control()
+    }
+
+    /// Espera brevemente una notificación `0x69 0x19` (`NCASM_NTFY_PARAM`) ya encolada o entrante.
+    fn wait_for_noise_control_notify(
+        &mut self,
+        wait_window: Duration,
+    ) -> Result<Option<NoiseControlState>> {
+        // Primero revisa si llegó una notificación intercalada junto al ACK del comando SET.
+        let mut latest_queued = None;
+        let mut remaining_events = VecDeque::with_capacity(self.pending_events.len());
+        while let Some(ev) = self.pending_events.pop_front() {
+            if let ProtocolEvent::NoiseControl(nc) = ev {
+                latest_queued = Some(nc);
+            } else {
+                remaining_events.push_back(ev);
+            }
+        }
+        self.pending_events = remaining_events;
+        if let Some(nc) = latest_queued {
+            return Ok(Some(nc));
+        }
+
+        let deadline = Instant::now() + wait_window;
+        let mut partial_state = None;
+
+        while Instant::now() < deadline {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match self.read_next_frame(remaining) {
+                Ok(frame) => {
+                    if frame.data_type == DataType::Ack {
+                        self.tx_seq = frame.seq & 0x01;
+                        continue;
+                    }
+                    self.send_ack_for(&frame)?;
+                    let is_ncasm_ntfy = frame.data_type == DataType::DataMdr
+                        && frame.payload.first() == Some(&opcode::NCASM_NTFY_PARAM)
+                        && frame.payload.get(1) == Some(&subtype::NCASM_XM6);
+                    if is_ncasm_ntfy {
+                        if let Ok(nc) = commands::parse_noise_control(&frame.payload) {
+                            // `payload[2] == 0x00` indica `UNDER_CHANGING`; `0x01` indica `CHANGED`.
+                            if frame.payload.get(2).copied().unwrap_or(0x01) != 0x00 {
+                                return Ok(Some(nc));
+                            }
+                            partial_state = Some(nc);
+                            continue;
+                        }
+                    }
+                    self.pending_events
+                        .push_back(commands::decode_event(frame.data_type, &frame.payload));
+                }
+                Err(Xm6Error::Transport(TransportError::Timeout)) => break,
+                Err(err) => return Err(err),
+            }
+        }
+
+        Ok(partial_state)
     }
 
     /// Consulta las capacidades del ecualizador (10 bandas, 13 pasos y presets soportados en XM6).
@@ -583,6 +646,7 @@ impl<T: BluetoothTransport> Xm6Client<T> {
 
         let expected_ack_seq = 1 - seq;
         let mut ack_received = false;
+        let mut mismatched_ack_seq = None;
         let deadline = Instant::now() + self.timeout;
 
         while Instant::now() < deadline {
@@ -600,6 +664,8 @@ impl<T: BluetoothTransport> Xm6Client<T> {
                     if expect.is_none() {
                         return Ok(Vec::new());
                     }
+                } else {
+                    mismatched_ack_seq = Some(incoming.seq & 0x01);
                 }
                 continue;
             }
@@ -626,6 +692,12 @@ impl<T: BluetoothTransport> Xm6Client<T> {
             // Any non-matching data frame is an interleaved asynchronous notification.
             self.pending_events
                 .push_back(commands::decode_event(incoming.data_type, &incoming.payload));
+        }
+
+        if !ack_received {
+            if let Some(resync_seq) = mismatched_ack_seq {
+                self.tx_seq = resync_seq;
+            }
         }
 
         Err(Xm6Error::Timeout(if expect.is_some() {
@@ -684,6 +756,7 @@ impl<T: BluetoothTransport> Xm6Client<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::{AdaptiveSensitivity, NoiseControlMode};
 
     /// Transporte silencioso de prueba que acepta escrituras y siempre agota el tiempo en lecturas.
     struct SilentTransport {
@@ -718,6 +791,67 @@ mod tests {
         }
     }
 
+    /// Transporte en memoria con cola de tramas pregrabadas para probar transiciones NCASM reales.
+    struct ScriptedTransport {
+        connected: bool,
+        tx_frames: Vec<Frame>,
+        rx_bytes: VecDeque<u8>,
+        decoder: FrameStreamDecoder,
+    }
+
+    impl ScriptedTransport {
+        fn with_rx_frames(frames: Vec<Frame>) -> Self {
+            let mut rx_bytes = VecDeque::new();
+            for frame in frames {
+                rx_bytes.extend(frame.encode());
+            }
+            Self {
+                connected: true,
+                tx_frames: Vec::new(),
+                rx_bytes,
+                decoder: FrameStreamDecoder::new(),
+            }
+        }
+    }
+
+    impl BluetoothTransport for ScriptedTransport {
+        fn connect(&mut self) -> std::result::Result<(), TransportError> {
+            self.connected = true;
+            Ok(())
+        }
+
+        fn disconnect(&mut self) -> std::result::Result<(), TransportError> {
+            self.connected = false;
+            Ok(())
+        }
+
+        fn is_connected(&self) -> bool {
+            self.connected
+        }
+
+        fn write_all(&mut self, data: &[u8]) -> std::result::Result<(), TransportError> {
+            for (frame, _) in self.decoder.push(data).into_iter().flatten() {
+                self.tx_frames.push(frame);
+            }
+            Ok(())
+        }
+
+        fn read_timeout(
+            &mut self,
+            buf: &mut [u8],
+            _timeout: Duration,
+        ) -> std::result::Result<usize, TransportError> {
+            if self.rx_bytes.is_empty() {
+                return Err(TransportError::Timeout);
+            }
+            let n = buf.len().min(self.rx_bytes.len());
+            for slot in buf.iter_mut().take(n) {
+                *slot = self.rx_bytes.pop_front().unwrap();
+            }
+            Ok(n)
+        }
+    }
+
     /// Verifica que un timeout en lectura RFCOMM produce `Xm6Error::Timeout` contextual (código de salida 5).
     #[test]
     fn maps_transport_read_timeout_to_contextual_xm6_timeout() {
@@ -734,5 +868,34 @@ mod tests {
             ret_err,
             Xm6Error::Timeout("response frame from headset")
         ));
+    }
+
+    /// Verifica que `set_noise_control` espera la confirmación final `0x69 0x19` (`CHANGED`) sin
+    /// disparar un `0x66 0x19` prematuro mientras el DSP está en transición (`UNDER_CHANGING`).
+    #[test]
+    fn set_noise_control_accepts_ntfy_transition_without_stale_get() {
+        let ambient = NoiseControlState {
+            mode: NoiseControlMode::Ambient,
+            ambient_level: 14,
+            focus_on_voice: true,
+            auto_ambient: false,
+            adaptive_sensitivity: AdaptiveSensitivity::Standard,
+        };
+        let under_changing = vec![0x69, 0x19, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
+        let changed = vec![0x69, 0x19, 0x01, 0x01, 0x01, 0x01, 14, 0x00, 0x00];
+
+        let transport = ScriptedTransport::with_rx_frames(vec![
+            Frame::ack(1),
+            Frame::data_mdr(0, under_changing),
+            Frame::data_mdr(1, changed),
+        ]);
+        let mut client = Xm6Client::new(transport).with_timeout(Duration::from_millis(100));
+
+        let confirmed = client.set_noise_control(ambient).unwrap();
+        assert_eq!(confirmed, ambient);
+        // Debe haber enviado el 0x68 0x19 y dos ACK para los dos 0x69 0x19, sin enviar 0x66 0x19.
+        assert!(!client.transport().tx_frames.iter().any(|f| {
+            f.data_type == DataType::DataMdr && f.payload.first() == Some(&opcode::NCASM_GET_PARAM)
+        }));
     }
 }

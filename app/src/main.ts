@@ -176,6 +176,12 @@ function applyNoiseMode(mode: NoiseControlMode): Promise<void> {
       off: "Apagado",
     };
     logEvent(`Control de ruido → ${names[updated.mode]}`, updated);
+    if (updated.mode !== mode) {
+      showToast(
+        `Los auriculares mantuvieron ${names[updated.mode]} (verifica llevarlos puestos o revisa Monitor IPC)`,
+        true
+      );
+    }
     render();
   });
 }
@@ -612,6 +618,30 @@ function render(): void {
     else bodyHtml = renderMonitorView();
   }
 
+  const isMock = ui.conn.backend_kind === "mock";
+  const connDotClass = !ui.conn.connected ? "dot-off" : isMock ? "dot-sim" : "dot-ok";
+  const connStatusLabel = !ui.conn.connected
+    ? "Desconectado"
+    : isMock
+      ? "Modo simulador"
+      : ui.conn.backend_kind === "direct"
+        ? "Bluetooth directo"
+        : "Conectado · xm6d";
+
+  const simBannerHtml = isMock
+    ? `
+      <div class="sim-banner" role="status">
+        <div class="sim-banner-text">
+          <span class="dot dot-sim"></span>
+          <span><strong>Modo simulador activo:</strong> los cambios no se envían a tus auriculares todavía.</span>
+        </div>
+        <div class="sim-banner-actions">
+          <button type="button" id="btn-banner-connect-bt" class="btn btn-primary state-layer" style="padding:0 14px;">Conectar Bluetooth</button>
+          <button type="button" id="btn-banner-connect-daemon" class="btn btn-outlined state-layer" style="padding:0 12px;">Usar xm6d</button>
+        </div>
+      </div>`
+    : "";
+
   const firstProfile = ui.profiles[0];
 
   root.innerHTML = `
@@ -623,8 +653,8 @@ function render(): void {
             <div style="min-width:0;">
               <div class="brand-title">${escapeHtml(st?.info.model_name ?? "WH-1000XM6")}</div>
               <div class="brand-sub">
-                <span class="dot ${ui.conn.connected ? "dot-ok" : "dot-off"}"></span>
-                <span>${ui.conn.connected ? "Conectado" : "Desconectado"}</span>
+                <span class="dot ${connDotClass}"></span>
+                <span>${connStatusLabel}</span>
               </div>
             </div>
           </div>
@@ -704,7 +734,7 @@ function render(): void {
               </div>` : ""}
 
             <button type="button" id="btn-quick-popover" class="quick-btn state-layer" aria-expanded="${ui.quickOpen}">
-              <span class="dot ${ui.conn.connected ? "dot-ok" : "dot-off"}"></span>
+              <span class="dot ${connDotClass}"></span>
               <span>Acceso rápido</span>
             </button>
           </div>
@@ -714,7 +744,7 @@ function render(): void {
           <div class="meta-row">
             <div>
               <div style="font-weight:700; font-size:14px;">${escapeHtml(st?.info.model_name ?? "WH-1000XM6")}</div>
-              <div class="muted" style="font-size:12px;">${ui.conn.connected ? "Conectado" : "Desconectado"} · ${escapeHtml(ui.conn.backend_kind)}</div>
+              <div class="muted" style="font-size:12px;">${connStatusLabel}</div>
             </div>
             ${bat ? `<span class="pill pill-ok mono tabular">${bat.level}%${bat.charging ? " ⚡" : ""}</span>` : ""}
           </div>
@@ -733,9 +763,9 @@ function render(): void {
           <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--md-outline-variant); padding-top:10px;">
             <span class="muted" style="font-size:12px; font-weight:600;">Conexión Bluetooth</span>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-outlined state-layer" style="flex:1; padding:0 10px;" data-quick-conn="daemon">xm6d</button>
-              <button type="button" class="btn btn-outlined state-layer" style="flex:1; padding:0 10px;" data-quick-conn="direct">Bluetooth</button>
-              <button type="button" class="btn btn-outlined state-layer" style="flex:1; padding:0 10px;" data-quick-conn="mock">Sim</button>
+              <button type="button" class="btn ${ui.conn.backend_kind === "daemon" ? "btn-primary" : "btn-outlined"} state-layer" style="flex:1; padding:0 10px;" data-quick-conn="daemon">xm6d</button>
+              <button type="button" class="btn ${ui.conn.backend_kind === "direct" ? "btn-primary" : "btn-outlined"} state-layer" style="flex:1; padding:0 10px;" data-quick-conn="direct">Bluetooth</button>
+              <button type="button" class="btn ${ui.conn.backend_kind === "mock" ? "btn-primary" : "btn-outlined"} state-layer" style="flex:1; padding:0 10px;" data-quick-conn="mock">Sim</button>
             </div>
             <button type="button" id="btn-quick-dev" class="dev-toggle-btn state-layer" style="padding:4px 8px;">
               ${ui.devMode ? "Ocultar" : "Mostrar"} opciones de desarrollador
@@ -743,7 +773,7 @@ function render(): void {
           </div>
         </div>
 
-        <main class="content">${bodyHtml}</main>
+        <main class="content">${simBannerHtml}${bodyHtml}</main>
 
         <nav class="bottom-nav" aria-label="Navegación móvil" style="grid-template-columns: repeat(${tabs.length}, minmax(0, 1fr));">
           ${tabs.map((t) => `
@@ -857,6 +887,30 @@ function bindDomEvents(): void {
       }
     };
   });
+
+  const bannerBt = document.getElementById("btn-banner-connect-bt");
+  if (bannerBt) {
+    bannerBt.onclick = () =>
+      runAction("Conectar Bluetooth", async () => {
+        ui.deviceState = await api.connectDirect();
+        rememberAmbientLevel(ui.deviceState.noise_control);
+        ui.conn = await api.getConnectionInfo();
+        render();
+        showToast("Conectado a tus WH-1000XM6 por Bluetooth");
+      });
+  }
+
+  const bannerDaemon = document.getElementById("btn-banner-connect-daemon");
+  if (bannerDaemon) {
+    bannerDaemon.onclick = () =>
+      runAction("Conectar a xm6d", async () => {
+        ui.deviceState = await api.connectDaemon();
+        rememberAmbientLevel(ui.deviceState.noise_control);
+        ui.conn = await api.getConnectionInfo();
+        render();
+        showToast("Conectado al daemon compartido xm6d");
+      });
+  }
 
   // Control de ruido
   document.querySelectorAll<HTMLButtonElement>("[data-nc-mode]").forEach((btn) => {

@@ -238,6 +238,10 @@ impl MockShared {
                 pseudo_ret[0] = opcode::NCASM_RET_PARAM;
                 if let Ok(new_nc) = commands::parse_noise_control(&pseudo_ret) {
                     self.state.noise_control = new_nc;
+                    if let Ok(mut ntfy) = commands::build_set_noise_control(new_nc) {
+                        ntfy[0] = opcode::NCASM_NTFY_PARAM;
+                        self.enqueue_data_frame(DataType::DataMdr, ntfy);
+                    }
                 }
             }
             opcode::EQ_GET_CAPABILITY => {

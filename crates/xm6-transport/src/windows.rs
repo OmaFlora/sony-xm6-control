@@ -232,7 +232,7 @@ impl BluetoothTransport for WindowsRfcommTransport {
         }
 
         let addr = SOCKADDR_BTH {
-            addressFamily: AF_BTH as u16,
+            addressFamily: AF_BTH,
             btAddr: bt_addr,
             serviceClassId: if self.channel.is_some() {
                 GUID {

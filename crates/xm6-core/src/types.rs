@@ -150,19 +150,19 @@ pub enum EqPreset {
     BassBoost,
     /// Optimizado para voz hablada/podcasts (`0x08`).
     Speech,
-    /// Perfil pesado (`0x10`) — `[No verificado en hardware real]`.
+    /// Perfil pesado (`0x30`).
     Heavy,
-    /// Perfil nítido (`0x11`) — `[No verificado en hardware real]`.
+    /// Perfil nítido (`0x31`).
     Clear,
-    /// Perfil contundente (`0x12`) — `[No verificado en hardware real]`.
+    /// Perfil contundente (`0x32`).
     Hard,
-    /// Perfil blando (`0x13`) — `[No verificado en hardware real]`.
+    /// Perfil blando (`0x33`).
     Soft,
-    /// Banco personalizable principal (`0xA0`) — `[No verificado en hardware real]`.
+    /// Banco personalizable principal (`0xA0`).
     Custom,
-    /// Banco personalizable 1 (`0xA1`) — `[No verificado en hardware real]`.
+    /// Banco personalizable 1 (`0xA1`).
     Custom1,
-    /// Banco personalizable 2 (`0xA2`) — `[No verificado en hardware real]`.
+    /// Banco personalizable 2 (`0xA2`).
     Custom2,
     /// Cualquier identificador de firmware no catalogado, preservado sin pérdida.
     Unknown(u8),
@@ -181,10 +181,10 @@ impl EqPreset {
             Self::TrebleBoost => 0x06,
             Self::BassBoost => 0x07,
             Self::Speech => 0x08,
-            Self::Heavy => 0x10,
-            Self::Clear => 0x11,
-            Self::Hard => 0x12,
-            Self::Soft => 0x13,
+            Self::Heavy => 0x30,
+            Self::Clear => 0x31,
+            Self::Hard => 0x32,
+            Self::Soft => 0x33,
             Self::Custom => 0xA0,
             Self::Custom1 => 0xA1,
             Self::Custom2 => 0xA2,
@@ -204,10 +204,10 @@ impl EqPreset {
             0x06 => Self::TrebleBoost,
             0x07 => Self::BassBoost,
             0x08 => Self::Speech,
-            0x10 => Self::Heavy,
-            0x11 => Self::Clear,
-            0x12 => Self::Hard,
-            0x13 => Self::Soft,
+            0x30 => Self::Heavy,
+            0x31 => Self::Clear,
+            0x32 => Self::Hard,
+            0x33 => Self::Soft,
             0xA0 => Self::Custom,
             0xA1 => Self::Custom1,
             0xA2 => Self::Custom2,
