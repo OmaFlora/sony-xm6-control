@@ -16,9 +16,9 @@ use std::os::windows::io::{FromRawHandle, RawHandle};
 use std::ptr;
 use std::sync::atomic::AtomicU64;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE,
+    CloseHandle, GetLastError, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
 use windows_sys::Win32::System::Pipes::{
@@ -89,6 +89,12 @@ impl WindowsPipeServer {
                         CloseHandle(raw_pipe);
                     }
                     break;
+                }
+
+                // Crea inmediatamente la siguiente instancia del pipe para minimizar
+                // respuestas `ERROR_PIPE_BUSY` ante ráfagas concurrentes de clientes.
+                if let Ok(fresh) = create_pipe_instance(&wide) {
+                    next_pipe = Some(fresh);
                 }
 
                 let file = unsafe { File::from_raw_handle(raw_pipe as RawHandle) };
@@ -176,21 +182,39 @@ pub struct WindowsPipeClient {
 }
 
 impl WindowsPipeClient {
-    /// Conecta a un Named Pipe existente (esperando brevemente si otra instancia está aceptando).
+    /// Conecta a un Named Pipe existente reintentando ante `ERROR_PIPE_BUSY` (carrera Win32
+    /// estándar cuando múltiples clientes se conectan simultáneamente).
     pub fn connect(pipe_name: &str) -> Result<Self, IpcClientError> {
         let wide = to_wide_null(pipe_name);
-        unsafe {
-            WaitNamedPipeW(wide.as_ptr(), 1500);
-        }
-        let writer = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(pipe_name)
-            .map_err(|e| {
-                IpcClientError::ConnectionFailed(format!(
-                    "no se pudo conectar al daemon xm6d en {pipe_name}: {e}"
-                ))
-            })?;
+        let deadline = Instant::now() + Duration::from_secs(3);
+
+        let writer = loop {
+            match OpenOptions::new().read(true).write(true).open(pipe_name) {
+                Ok(file) => break file,
+                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => {
+                    let now = Instant::now();
+                    if now >= deadline {
+                        return Err(IpcClientError::ConnectionFailed(format!(
+                            "no se pudo conectar al daemon xm6d en {pipe_name}: {e}"
+                        )));
+                    }
+                    let remaining_ms = deadline
+                        .saturating_duration_since(now)
+                        .as_millis()
+                        .clamp(10, 500) as u32;
+                    let waited = unsafe { WaitNamedPipeW(wide.as_ptr(), remaining_ms) };
+                    if waited == 0 {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                }
+                Err(e) => {
+                    return Err(IpcClientError::ConnectionFailed(format!(
+                        "no se pudo conectar al daemon xm6d en {pipe_name}: {e}"
+                    )));
+                }
+            }
+        };
+
         let reader_file = writer
             .try_clone()
             .map_err(|e| IpcClientError::Io(format!("failed to clone Named Pipe handle: {e}")))?;

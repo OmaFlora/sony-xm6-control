@@ -23,12 +23,12 @@ jobs:
           - platform: windows-x86_64
             os: windows-latest
             bundles: "msi,nsis"
-          - platform: macos-universal
+          - platform: macos-arm64
             os: macos-latest
             bundles: "dmg"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Linux Tauri system dependencies
         if: runner.os == 'Linux'
@@ -37,7 +37,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -46,6 +46,10 @@ jobs:
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            app/src-tauri -> app/src-tauri/target
 
       - name: Build CLI + Daemon release binaries
         run: cargo build --workspace --release
@@ -65,7 +69,7 @@ jobs:
         run: npx --yes @tauri-apps/cli@^2 build --bundles ${{ matrix.bundles }}
 
       - name: Upload desktop artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sony-xm6-control-${{ matrix.platform }}
           if-no-files-found: warn
@@ -77,19 +81,19 @@ jobs:
             app/src-tauri/target/release/bundle/**/*
 
   build-android:
-    name: Android Native Library + APK/AAB Pipeline
+    name: Android Tauri v2 APK (arm64-v8a)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
       - name: Setup Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -98,6 +102,13 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            app/src-tauri -> app/src-tauri/target
 
       - name: Configure Android SDK & NDK
         run: |
@@ -121,8 +132,39 @@ jobs:
           find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" -exec ls -lh {} +
 
       - name: Upload Android APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sony-xm6-control-android-arm64-apk
           if-no-files-found: error
           path: app/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+
+  publish-github-release:
+    name: Publish GitHub Release
+    needs: [build-desktop-gui, build-android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: release-artifacts
+
+      - name: Collect release assets
+        run: |
+          mkdir -p release-assets
+          find release-artifacts -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" -o -name "*.msi" -o -name "*.exe" -o -name "*.dmg" -o -name "*.apk" \) -exec cp {} release-assets/ \;
+          ls -lh release-assets/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" release-assets/* \
+              --repo "${{ github.repository }}" \
+              --title "Sony WH-1000XM6 Control $TAG" \
+              --generate-notes
+          fi
