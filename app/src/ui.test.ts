@@ -1,24 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { humanizeBackendError, Xm6ApiClient } from "./api";
 import { buildEqCurveSvg } from "./eq_svg";
-import { getBatteryTone, renderBatteryCard } from "./modules/battery";
-import { filterLogLines } from "./modules/connection";
-import { resolveThemeMode } from "./theme/theme";
+import { classifyLogLine, filterLogLines, getBatteryTone } from "./lib/helpers";
+import { COLOR_SEEDS, resolveThemeMode } from "./theme/theme";
 import { formatEqPresetLabel, isEditablePreset } from "./types";
 
-describe("Frontend modular XM6", () => {
+describe("Frontend React modular XM6", () => {
   it("genera curva SVG válida de 10 bandas y acota valores fuera de rango", () => {
     const svg = buildEqCurveSvg([-10, -4, -2, 0, 1, 2, 3, 4, 5, 12]);
     expect(svg).toContain("<svg");
     expect((svg.match(/<circle /g) ?? []).length).toBe(10);
   });
 
-  it("clasifica estados de batería y aclara que el WH-1000XM6 no tiene batería de estuche", () => {
+  it("clasifica estados de batería y provee 6 paletas cromáticas curadas", () => {
     expect(getBatteryTone({ level: 80, charging: false })).toBe("ok");
     expect(getBatteryTone({ level: 18, charging: false })).toBe("warn");
     expect(getBatteryTone({ level: 8, charging: false })).toBe("low");
     expect(getBatteryTone({ level: 8, charging: true })).toBe("ok");
-    expect(renderBatteryCard({ level: 72, charging: false })).toContain("sin estuche con carga reportada");
+    expect(getBatteryTone(null)).toBe("none");
+
+    expect(COLOR_SEEDS).toHaveLength(6);
+    expect(COLOR_SEEDS.map((s) => s.id)).toEqual([
+      "champagne",
+      "cobalt",
+      "emerald",
+      "coral",
+      "teal",
+      "crimson",
+    ]);
   });
 
   it("resuelve temas y traduce errores del backend a mensajes claros en español", () => {
@@ -53,7 +62,7 @@ describe("Frontend modular XM6", () => {
     expect(eq.bands_db[0]).toBe(2);
   });
 
-  it("gestiona logs de desarrollo (activar, leer, filtrar y limpiar)", async () => {
+  it("gestiona logs de desarrollo (activar, leer, filtrar, clasificar y limpiar)", async () => {
     const client = new Xm6ApiClient();
     const initial = await client.getDebugLogs();
     expect(initial.enabled).toBe(false);
@@ -74,6 +83,11 @@ describe("Frontend modular XM6", () => {
     expect(filterLogLines(afterCmd.entries, "cmd").some((l) => l.includes("set_noise_control"))).toBe(true);
     expect(filterLogLines(afterCmd.entries, "protocol").some((l) => l.includes("[NOTE]"))).toBe(true);
     expect(filterLogLines(["[00:00:01.000] [ERR] timeout"], "error")).toHaveLength(1);
+
+    expect(classifyLogLine("[12:00:00.000] [CMD] set_dsee -> OK (2ms)")).toBe("cmd");
+    expect(classifyLogLine("[12:00:00.000] [TX] frame")).toBe("tx");
+    expect(classifyLogLine("[12:00:00.000] [RX] frame")).toBe("rx");
+    expect(classifyLogLine("[12:00:00.000] [ERR] timeout")).toBe("err");
 
     const cleared = await client.clearDebugLogs();
     expect(cleared.entry_count).toBe(1);

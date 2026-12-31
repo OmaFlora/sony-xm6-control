@@ -1,167 +1,578 @@
 /* ============================================================================
-   Tokens reutilizables de tema — Sony WH-1000XM6 Control
-   Paleta base de 4 roles (fondo, superficie, texto, acento) + estados semánticos
-   con tema oscuro por defecto, tema claro opcional y 4 semillas de acento.
+   Design System Tokens — Sony WH-1000XM6 Control
+   6 paletas cromáticas duales con superficies pigmentadas (oscuro + claro),
+   lavados atmosféricos de escenario y sintaxis cromática para Monitor IPC.
    ============================================================================ */
 
 :root {
-  --xm6-font-sans: -apple-system, BlinkMacSystemFont, "Roboto", "Cantarell", "Noto Sans", "Inter", sans-serif;
-  --xm6-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --xm6-font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --xm6-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Radios y espaciado base */
-  --xm6-radius-sm: 12px;
-  --xm6-radius-md: 18px;
-  --xm6-radius-lg: 26px;
+  --xm6-radius-xs: 10px;
+  --xm6-radius-sm: 14px;
+  --xm6-radius-md: 20px;
+  --xm6-radius-lg: 28px;
   --xm6-radius-pill: 999px;
 
   /* Tamaño mínimo táctil (se amplía a 48px en pantallas táctiles/móviles) */
   --xm6-touch-min: 42px;
 
-  /* Duraciones de animación (se anulan con prefers-reduced-motion) */
+  /* Curvas y tiempos de transición */
   --xm6-motion-fast: 150ms;
-  --xm6-motion-base: 220ms;
+  --xm6-motion-base: 240ms;
   --xm6-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* --- Tema oscuro por defecto --- */
+/* ============================================================================
+   Tokens base — Tema Oscuro (respaldo antes de seleccionar paleta)
+   ============================================================================ */
+:root[data-theme="dark"],
 .xm6-app[data-theme="dark"] {
-  --md-surface: #121318;
-  --md-surface-dim: #0e0f14;
-  --md-surface-container-low: #181a21;
-  --md-surface-container: #1d2028;
-  --md-surface-container-high: #262a34;
-  --md-surface-container-highest: #313642;
-  --md-on-surface: #e6e4ec;
-  --md-on-surface-variant: #b8bcc8;
-  --md-outline: #8a8d98;
-  --md-outline-variant: #373c47;
+  --md-surface: #120f0c;
+  --md-surface-dim: #0c0a08;
+  --md-surface-container-low: #17130f;
+  --md-surface-container: #1e1914;
+  --md-surface-container-high: #28211a;
+  --md-surface-container-highest: #342b22;
 
-  /* Estados: éxito, aviso y error */
-  --md-ok: #7cdbb2;
-  --md-ok-container: #004e39;
-  --md-on-ok-container: #a0f7d1;
-  --md-warn: #f4b756;
-  --md-warn-container: #4a340e;
-  --md-on-warn-container: #ffe0ad;
-  --md-danger: #ffb4ab;
-  --md-danger-container: #690005;
-  --md-on-danger-container: #ffdad6;
+  --md-on-surface: #f4eee7;
+  --md-on-surface-variant: #c4b8ab;
+  --md-outline: #8f8377;
+  --md-outline-variant: rgba(244, 238, 231, 0.11);
+
+  --md-ok: #5be0a8;
+  --md-ok-container: #0c4532;
+  --md-on-ok-container: #b5fae0;
+  --md-warn: #f7be63;
+  --md-warn-container: #4f350c;
+  --md-on-warn-container: #ffe2b3;
+  --md-danger: #ff8e85;
+  --md-danger-container: #661717;
+  --md-on-danger-container: #ffd8d5;
 
   --xm6-grid: rgba(255, 255, 255, 0.08);
-  --xm6-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --xm6-shadow: 0 18px 42px rgba(0, 0, 0, 0.5);
+  --xm6-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.34);
+
+  /* Sintaxis de registros técnicos (sin tonos violeta) */
+  --log-cmd: #63b3ff;
+  --log-app: #5ce1b8;
+  --log-tx: #f5b971;
+  --log-rx: #8be28b;
+  --log-note: #b8c2cc;
+  --log-err: #ff7f7a;
 }
 
-/* --- Tema claro opcional --- */
+/* ============================================================================
+   Tokens base — Tema Claro
+   ============================================================================ */
+:root[data-theme="light"],
 .xm6-app[data-theme="light"] {
-  --md-surface: #faf8ff;
-  --md-surface-dim: #dedce4;
-  --md-surface-container-low: #f3f2f9;
-  --md-surface-container: #ecebf3;
-  --md-surface-container-high: #e4e3ec;
-  --md-surface-container-highest: #dbd9e3;
-  --md-on-surface: #191b21;
-  --md-on-surface-variant: #464952;
-  --md-outline: #747780;
-  --md-outline-variant: #c4c6d0;
+  --md-surface: #fdf9f3;
+  --md-surface-dim: #e5dcd0;
+  --md-surface-container-low: #f7f1e7;
+  --md-surface-container: #f0e7da;
+  --md-surface-container-high: #e8dccb;
+  --md-surface-container-highest: #ded0bc;
 
-  --md-ok: #006c4e;
-  --md-ok-container: #95f6cd;
-  --md-on-ok-container: #002116;
-  --md-warn: #945d00;
-  --md-warn-container: #ffe1b0;
-  --md-on-warn-container: #301c00;
-  --md-danger: #ba1a1a;
-  --md-danger-container: #ffdad6;
-  --md-on-danger-container: #410002;
+  --md-on-surface: #1e1914;
+  --md-on-surface-variant: #574e45;
+  --md-outline: #807569;
+  --md-outline-variant: rgba(30, 25, 20, 0.12);
 
-  --xm6-grid: rgba(25, 27, 33, 0.09);
-  --xm6-shadow: 0 10px 26px rgba(25, 27, 33, 0.12);
+  --md-ok: #087552;
+  --md-ok-container: #b5f8dc;
+  --md-on-ok-container: #002418;
+  --md-warn: #9c5f00;
+  --md-warn-container: #ffe2b3;
+  --md-on-warn-container: #331c00;
+  --md-danger: #ba1f24;
+  --md-danger-container: #ffd8d6;
+  --md-on-danger-container: #410004;
+
+  --xm6-grid: rgba(30, 25, 20, 0.09);
+  --xm6-shadow: 0 14px 32px rgba(28, 22, 16, 0.12);
+  --xm6-shadow-sm: 0 4px 12px rgba(28, 22, 16, 0.08);
+
+  --log-cmd: #0c5bb5;
+  --log-app: #087557;
+  --log-tx: #9e5606;
+  --log-rx: #1f7328;
+  --log-note: #525d6b;
+  --log-err: #ba1f24;
 }
 
-/* --- Semilla 1 (defecto): Sony Champagne --- */
+/* ============================================================================
+   1. Sony Amber Gold (champagne) — Warm Obsidian Espresso & Ivory Parchment
+   ============================================================================ */
+:root[data-theme="dark"][data-seed="champagne"],
 .xm6-app[data-theme="dark"][data-seed="champagne"] {
-  --md-primary: #f1bf82;
-  --md-on-primary: #472a02;
-  --md-primary-container: #5f3c0f;
-  --md-on-primary-container: #ffddb6;
-  --md-secondary-container: #524230;
-  --md-on-secondary-container: #f8dfc4;
-  --md-tertiary-container: #3c4a2b;
-  --md-on-tertiary-container: #d8e9be;
+  --md-surface: #120f0c;
+  --md-surface-dim: #0c0a08;
+  --md-surface-container-low: #18130f;
+  --md-surface-container: #1f1913;
+  --md-surface-container-high: #2a2119;
+  --md-surface-container-highest: #362b21;
+  --md-on-surface: #f5efe8;
+  --md-on-surface-variant: #c6b8aa;
+  --md-outline: #918274;
+  --md-outline-variant: rgba(245, 224, 196, 0.11);
+
+  --md-primary: #f5b971;
+  --md-on-primary: #361d00;
+  --md-primary-container: #5b370d;
+  --md-on-primary-container: #ffe2bd;
+
+  --md-secondary: #e87a5d;
+  --md-on-secondary: #3c1005;
+  --md-secondary-container: #52281d;
+  --md-on-secondary-container: #ffd8cc;
+
+  --md-tertiary: #b8dc84;
+  --md-on-tertiary: #1c2e06;
+  --md-tertiary-container: #33461a;
+  --md-on-tertiary-container: #daf4b2;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 24%, rgba(245, 185, 113, 0.28) 0%, rgba(232, 122, 93, 0.12) 42%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(232, 122, 93, 0.18) 0%, transparent 58%),
+                  linear-gradient(135deg, #271e15 0%, #1d1610 56%, #18120d 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 24%, rgba(232, 122, 93, 0.30) 0%, rgba(245, 185, 113, 0.14) 44%, transparent 74%),
+                      radial-gradient(circle at 18% 84%, rgba(184, 220, 132, 0.16) 0%, transparent 56%),
+                      linear-gradient(135deg, #2b1d17 0%, #1f1713 58%, #18120f 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 28%, rgba(245, 185, 113, 0.11) 0%, transparent 62%),
+                  linear-gradient(135deg, #211b16 0%, #1a1511 100%);
 }
+
+:root[data-theme="light"][data-seed="champagne"],
 .xm6-app[data-theme="light"][data-seed="champagne"] {
-  --md-primary: #7f5623;
+  --md-surface: #fdf9f2;
+  --md-surface-dim: #e7ddd0;
+  --md-surface-container-low: #f8f1e6;
+  --md-surface-container: #f1e7d8;
+  --md-surface-container-high: #e9dcc9;
+  --md-surface-container-highest: #dfd0ba;
+  --md-on-surface: #201912;
+  --md-on-surface-variant: #5b4e42;
+  --md-outline: #857566;
+  --md-outline-variant: rgba(56, 38, 18, 0.13);
+
+  --md-primary: #9c5a09;
   --md-on-primary: #ffffff;
-  --md-primary-container: #ffddb6;
-  --md-on-primary-container: #2b1700;
-  --md-secondary-container: #f6dec3;
-  --md-on-secondary-container: #271908;
-  --md-tertiary-container: #d8e9be;
-  --md-on-tertiary-container: #131f06;
+  --md-primary-container: #ffdfba;
+  --md-on-primary-container: #331b00;
+
+  --md-secondary: #b84426;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #ffd9ce;
+  --md-on-secondary-container: #3d1004;
+
+  --md-tertiary: #496b1f;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #d7f2ad;
+  --md-on-tertiary-container: #132102;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 22%, rgba(245, 185, 113, 0.42) 0%, rgba(232, 122, 93, 0.16) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(245, 185, 113, 0.22) 0%, transparent 56%),
+                  linear-gradient(135deg, #fff5e7 0%, #f7ead8 58%, #f2e2cd 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 22%, rgba(232, 122, 93, 0.34) 0%, rgba(245, 185, 113, 0.18) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(184, 220, 132, 0.22) 0%, transparent 56%),
+                      linear-gradient(135deg, #fff1ec 0%, #f8e7df 58%, #f3dfd5 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 24%, rgba(156, 90, 9, 0.12) 0%, transparent 60%),
+                  linear-gradient(135deg, #f8f2ea 0%, #efe6da 100%);
 }
 
-/* --- Semilla 2: Indigo Pixel --- */
-.xm6-app[data-theme="dark"][data-seed="indigo"] {
-  --md-primary: #b4c5ff;
-  --md-on-primary: #142c61;
-  --md-primary-container: #2d4479;
-  --md-on-primary-container: #dbe1ff;
-  --md-secondary-container: #3e465c;
-  --md-on-secondary-container: #dae2f9;
-  --md-tertiary-container: #593e5d;
-  --md-on-tertiary-container: #fcd7ff;
-}
-.xm6-app[data-theme="light"][data-seed="indigo"] {
-  --md-primary: #455c92;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #dbe1ff;
-  --md-on-primary-container: #001848;
-  --md-secondary-container: #dae2f9;
-  --md-on-secondary-container: #131b2c;
-  --md-tertiary-container: #fcd7ff;
-  --md-on-tertiary-container: #2b1230;
+/* ============================================================================
+   2. Ocean Cobalt (cobalt) — Maritime Deep Slate & Crisp Porcelain
+   ============================================================================ */
+:root[data-theme="dark"][data-seed="cobalt"],
+.xm6-app[data-theme="dark"][data-seed="cobalt"] {
+  --md-surface: #0b111a;
+  --md-surface-dim: #070b12;
+  --md-surface-container-low: #101824;
+  --md-surface-container: #152030;
+  --md-surface-container-high: #1d2b40;
+  --md-surface-container-highest: #263852;
+  --md-on-surface: #eaf1fa;
+  --md-on-surface-variant: #acc0d9;
+  --md-outline: #738aa8;
+  --md-outline-variant: rgba(186, 214, 250, 0.12);
+
+  --md-primary: #4da3ff;
+  --md-on-primary: #002145;
+  --md-primary-container: #0f3f75;
+  --md-on-primary-container: #d1e8ff;
+
+  --md-secondary: #2dd4bf;
+  --md-on-secondary: #002e28;
+  --md-secondary-container: #0c4841;
+  --md-on-secondary-container: #b4f8ee;
+
+  --md-tertiary: #f5b971;
+  --md-on-tertiary: #361d00;
+  --md-tertiary-container: #523411;
+  --md-on-tertiary-container: #ffe2bd;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 24%, rgba(77, 163, 255, 0.30) 0%, rgba(45, 212, 191, 0.12) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 86%, rgba(45, 212, 191, 0.16) 0%, transparent 56%),
+                  linear-gradient(135deg, #162842 0%, #111d30 58%, #0e1726 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 24%, rgba(45, 212, 191, 0.30) 0%, rgba(77, 163, 255, 0.14) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(245, 185, 113, 0.14) 0%, transparent 56%),
+                      linear-gradient(135deg, #112d33 0%, #11222e 58%, #0e1924 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 26%, rgba(77, 163, 255, 0.12) 0%, transparent 62%),
+                  linear-gradient(135deg, #172233 0%, #111a28 100%);
 }
 
-/* --- Semilla 3: Teal Audio --- */
+:root[data-theme="light"][data-seed="cobalt"],
+.xm6-app[data-theme="light"][data-seed="cobalt"] {
+  --md-surface: #f4f8fd;
+  --md-surface-dim: #d6e2f0;
+  --md-surface-container-low: #ebf2fa;
+  --md-surface-container: #e1ebf6;
+  --md-surface-container-high: #d5e3f2;
+  --md-surface-container-highest: #c7d9ec;
+  --md-on-surface: #0f1b2b;
+  --md-on-surface-variant: #42546b;
+  --md-outline: #6c8099;
+  --md-outline-variant: rgba(15, 36, 64, 0.13);
+
+  --md-primary: #0b5fb8;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #d0e7ff;
+  --md-on-primary-container: #001c3b;
+
+  --md-secondary: #0a7a6c;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #b4f8ee;
+  --md-on-secondary-container: #00231e;
+
+  --md-tertiary: #9a5b0f;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #ffe1ba;
+  --md-on-tertiary-container: #311900;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 22%, rgba(77, 163, 255, 0.36) 0%, rgba(45, 212, 191, 0.15) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(77, 163, 255, 0.18) 0%, transparent 56%),
+                  linear-gradient(135deg, #ebf5ff 0%, #dcebfb 58%, #d2e4f7 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 22%, rgba(45, 212, 191, 0.34) 0%, rgba(77, 163, 255, 0.16) 44%, transparent 74%),
+                      radial-gradient(circle at 18% 86%, rgba(45, 212, 191, 0.18) 0%, transparent 56%),
+                      linear-gradient(135deg, #e7faf7 0%, #d8f1ee 58%, #cee9ea 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 24%, rgba(11, 95, 184, 0.10) 0%, transparent 60%),
+                  linear-gradient(135deg, #eef4fa 0%, #e2ebf5 100%);
+}
+
+/* ============================================================================
+   3. Emerald Studio (emerald) — Forest Charcoal & Botanical Linen
+   ============================================================================ */
+:root[data-theme="dark"][data-seed="emerald"],
+.xm6-app[data-theme="dark"][data-seed="emerald"] {
+  --md-surface: #0b1410;
+  --md-surface-dim: #070e0b;
+  --md-surface-container-low: #101d17;
+  --md-surface-container: #15251e;
+  --md-surface-container-high: #1d3128;
+  --md-surface-container-highest: #263f34;
+  --md-on-surface: #e9f6ef;
+  --md-on-surface-variant: #acc9ba;
+  --md-outline: #749484;
+  --md-outline-variant: rgba(185, 240, 210, 0.12);
+
+  --md-primary: #34d399;
+  --md-on-primary: #002b1c;
+  --md-primary-container: #0b4f37;
+  --md-on-primary-container: #b7fae0;
+
+  --md-secondary: #b8e986;
+  --md-on-secondary: #1b2f06;
+  --md-secondary-container: #344d18;
+  --md-on-secondary-container: #dff8c2;
+
+  --md-tertiary: #5cc8d7;
+  --md-on-tertiary: #002a30;
+  --md-tertiary-container: #114750;
+  --md-on-tertiary-container: #c5f3f9;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 24%, rgba(52, 211, 153, 0.28) 0%, rgba(184, 233, 134, 0.12) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(92, 200, 215, 0.15) 0%, transparent 56%),
+                  linear-gradient(135deg, #132c22 0%, #10221b 58%, #0d1a15 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 24%, rgba(184, 233, 134, 0.28) 0%, rgba(52, 211, 153, 0.14) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(52, 211, 153, 0.16) 0%, transparent 56%),
+                      linear-gradient(135deg, #1d2d18 0%, #142419 58%, #0f1b14 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 26%, rgba(52, 211, 153, 0.11) 0%, transparent 62%),
+                  linear-gradient(135deg, #16261f 0%, #111d18 100%);
+}
+
+:root[data-theme="light"][data-seed="emerald"],
+.xm6-app[data-theme="light"][data-seed="emerald"] {
+  --md-surface: #f3faf6;
+  --md-surface-dim: #d2e6dc;
+  --md-surface-container-low: #eaf5ef;
+  --md-surface-container: #dfefe7;
+  --md-surface-container-high: #d3e8dd;
+  --md-surface-container-highest: #c4dfd1;
+  --md-on-surface: #0f2119;
+  --md-on-surface-variant: #415c4e;
+  --md-outline: #6c8879;
+  --md-outline-variant: rgba(14, 52, 34, 0.13);
+
+  --md-primary: #077851;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #b7fae0;
+  --md-on-primary-container: #002417;
+
+  --md-secondary: #4a751b;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #ddf8c0;
+  --md-on-secondary-container: #132303;
+
+  --md-tertiary: #0d6f7d;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #c4f2f8;
+  --md-on-tertiary-container: #002127;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 22%, rgba(52, 211, 153, 0.34) 0%, rgba(184, 233, 134, 0.16) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(52, 211, 153, 0.18) 0%, transparent 56%),
+                  linear-gradient(135deg, #e7fbf2 0%, #d8f2e6 58%, #cdeadd 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 22%, rgba(184, 233, 134, 0.38) 0%, rgba(52, 211, 153, 0.14) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(92, 200, 215, 0.16) 0%, transparent 56%),
+                      linear-gradient(135deg, #f1fbe6 0%, #e4f3d9 58%, #d9ebd0 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 24%, rgba(7, 120, 81, 0.10) 0%, transparent 60%),
+                  linear-gradient(135deg, #ecf6f0 0%, #e0eee6 100%);
+}
+
+/* ============================================================================
+   4. Sunset Coral (coral) — Volcanic Ember & Warm Apricot Sand
+   ============================================================================ */
+:root[data-theme="dark"][data-seed="coral"],
+.xm6-app[data-theme="dark"][data-seed="coral"] {
+  --md-surface: #150e0d;
+  --md-surface-dim: #0e0908;
+  --md-surface-container-low: #1c1311;
+  --md-surface-container: #241815;
+  --md-surface-container-high: #30201c;
+  --md-surface-container-highest: #3d2924;
+  --md-on-surface: #f9eeeb;
+  --md-on-surface-variant: #cfb9b3;
+  --md-outline: #98807a;
+  --md-outline-variant: rgba(255, 224, 214, 0.12);
+
+  --md-primary: #ff7a59;
+  --md-on-primary: #3f0e03;
+  --md-primary-container: #6e2413;
+  --md-on-primary-container: #ffd8ce;
+
+  --md-secondary: #ffc266;
+  --md-on-secondary: #3b2100;
+  --md-secondary-container: #5c3c0e;
+  --md-on-secondary-container: #ffe6bd;
+
+  --md-tertiary: #4fd1b5;
+  --md-on-tertiary: #002c24;
+  --md-tertiary-container: #114a3f;
+  --md-on-tertiary-container: #b9f6e8;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 24%, rgba(255, 122, 89, 0.32) 0%, rgba(255, 194, 102, 0.14) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(255, 194, 102, 0.16) 0%, transparent 56%),
+                  linear-gradient(135deg, #321c16 0%, #241613 58%, #1b110f 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 24%, rgba(255, 194, 102, 0.30) 0%, rgba(255, 122, 89, 0.16) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(79, 209, 181, 0.15) 0%, transparent 56%),
+                      linear-gradient(135deg, #312316 0%, #241913 58%, #1b120f 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 26%, rgba(255, 122, 89, 0.12) 0%, transparent 62%),
+                  linear-gradient(135deg, #271b18 0%, #1d1412 100%);
+}
+
+:root[data-theme="light"][data-seed="coral"],
+.xm6-app[data-theme="light"][data-seed="coral"] {
+  --md-surface: #fff7f4;
+  --md-surface-dim: #ebd8cf;
+  --md-surface-container-low: #fbefe9;
+  --md-surface-container: #f6e6df;
+  --md-surface-container-high: #eedad0;
+  --md-surface-container-highest: #e5cbc0;
+  --md-on-surface: #261612;
+  --md-on-surface-variant: #614942;
+  --md-outline: #8d726a;
+  --md-outline-variant: rgba(74, 30, 18, 0.13);
+
+  --md-primary: #c43d1d;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffd8ce;
+  --md-on-primary-container: #3b0c02;
+
+  --md-secondary: #9c5f05;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #ffe6bd;
+  --md-on-secondary-container: #321c00;
+
+  --md-tertiary: #0e7563;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #b9f6e8;
+  --md-on-tertiary-container: #00241d;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 22%, rgba(255, 122, 89, 0.34) 0%, rgba(255, 194, 102, 0.18) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(255, 122, 89, 0.18) 0%, transparent 56%),
+                  linear-gradient(135deg, #fff0ea 0%, #fae3d9 58%, #f5d8cb 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 22%, rgba(255, 194, 102, 0.40) 0%, rgba(255, 122, 89, 0.14) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(79, 209, 181, 0.16) 0%, transparent 56%),
+                      linear-gradient(135deg, #fff5e5 0%, #f9ead5 58%, #f4dfc5 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 24%, rgba(196, 61, 29, 0.10) 0%, transparent 60%),
+                  linear-gradient(135deg, #fbf1ec 0%, #f3e4dd 100%);
+}
+
+/* ============================================================================
+   5. Arctic Teal (teal) — Fjord Slate & Glacial Mist
+   ============================================================================ */
+:root[data-theme="dark"][data-seed="teal"],
 .xm6-app[data-theme="dark"][data-seed="teal"] {
-  --md-primary: #82d5c8;
-  --md-on-primary: #003731;
-  --md-primary-container: #005048;
-  --md-on-primary-container: #9ef2e4;
-  --md-secondary-container: #334b47;
-  --md-on-secondary-container: #cce8e2;
-  --md-tertiary-container: #314862;
-  --md-on-tertiary-container: #cde5ff;
-}
-.xm6-app[data-theme="light"][data-seed="teal"] {
-  --md-primary: #006a60;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #9ef2e4;
-  --md-on-primary-container: #00201c;
-  --md-secondary-container: #cce8e2;
-  --md-on-secondary-container: #05201c;
-  --md-tertiary-container: #cde5ff;
-  --md-on-tertiary-container: #001d32;
+  --md-surface: #0a1315;
+  --md-surface-dim: #060c0e;
+  --md-surface-container-low: #0f1c1f;
+  --md-surface-container: #142428;
+  --md-surface-container-high: #1c3035;
+  --md-surface-container-highest: #253d44;
+  --md-on-surface: #e8f6f7;
+  --md-on-surface-variant: #a9c6ca;
+  --md-outline: #719096;
+  --md-outline-variant: rgba(182, 238, 244, 0.12);
+
+  --md-primary: #2dd4bf;
+  --md-on-primary: #002c27;
+  --md-primary-container: #094f47;
+  --md-on-primary-container: #b0f7ee;
+
+  --md-secondary: #60a5fa;
+  --md-on-secondary: #002145;
+  --md-secondary-container: #133f73;
+  --md-on-secondary-container: #d4e8ff;
+
+  --md-tertiary: #f2b86b;
+  --md-on-tertiary: #351d00;
+  --md-tertiary-container: #503411;
+  --md-on-tertiary-container: #ffe2b8;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 24%, rgba(45, 212, 191, 0.30) 0%, rgba(96, 165, 250, 0.14) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(96, 165, 250, 0.16) 0%, transparent 56%),
+                  linear-gradient(135deg, #102e32 0%, #102227 58%, #0c191d 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 24%, rgba(96, 165, 250, 0.28) 0%, rgba(45, 212, 191, 0.16) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(242, 184, 107, 0.14) 0%, transparent 56%),
+                      linear-gradient(135deg, #12283a 0%, #11212b 58%, #0d1820 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 26%, rgba(45, 212, 191, 0.11) 0%, transparent 62%),
+                  linear-gradient(135deg, #152529 0%, #101c20 100%);
 }
 
-/* --- Semilla 4: Sage Green --- */
-.xm6-app[data-theme="dark"][data-seed="sage"] {
-  --md-primary: #a6d397;
-  --md-on-primary: #12380c;
-  --md-primary-container: #295021;
-  --md-on-primary-container: #c1f0b1;
-  --md-secondary-container: #3c4b37;
-  --md-on-secondary-container: #d6e8ce;
-  --md-tertiary-container: #204d53;
-  --md-on-tertiary-container: #bcebf0;
-}
-.xm6-app[data-theme="light"][data-seed="sage"] {
-  --md-primary: #406836;
+:root[data-theme="light"][data-seed="teal"],
+.xm6-app[data-theme="light"][data-seed="teal"] {
+  --md-surface: #f2fafa;
+  --md-surface-dim: #cde4e4;
+  --md-surface-container-low: #e8f5f5;
+  --md-surface-container: #ddefef;
+  --md-surface-container-high: #d0e7e7;
+  --md-surface-container-highest: #c0dddd;
+  --md-on-surface: #0d2023;
+  --md-on-surface-variant: #3f5a5e;
+  --md-outline: #68868b;
+  --md-outline-variant: rgba(12, 54, 60, 0.13);
+
+  --md-primary: #07786b;
   --md-on-primary: #ffffff;
-  --md-primary-container: #c1f0b1;
-  --md-on-primary-container: #012200;
-  --md-secondary-container: #d6e8ce;
-  --md-on-secondary-container: #121f0e;
-  --md-tertiary-container: #bcebf0;
-  --md-on-tertiary-container: #002023;
+  --md-primary-container: #b0f7ee;
+  --md-on-primary-container: #00221e;
+
+  --md-secondary: #195db8;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #d4e8ff;
+  --md-on-secondary-container: #001b3b;
+
+  --md-tertiary: #995c0c;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #ffe1b8;
+  --md-on-tertiary-container: #2f1900;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 22%, rgba(45, 212, 191, 0.36) 0%, rgba(96, 165, 250, 0.15) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(45, 212, 191, 0.18) 0%, transparent 56%),
+                  linear-gradient(135deg, #e5fbf9 0%, #d5f2f0 58%, #cae9e8 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 22%, rgba(96, 165, 250, 0.34) 0%, rgba(45, 212, 191, 0.16) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(96, 165, 250, 0.16) 0%, transparent 56%),
+                      linear-gradient(135deg, #eaf4ff 0%, #dbeaf9 58%, #d0e3f5 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 24%, rgba(7, 120, 107, 0.10) 0%, transparent 60%),
+                  linear-gradient(135deg, #ebf5f5 0%, #dfeded 100%);
+}
+
+/* ============================================================================
+   6. Crimson Hi-Fi (crimson) — Studio Rosewood Obsidian & Blush Porcelain
+   ============================================================================ */
+:root[data-theme="dark"][data-seed="crimson"],
+.xm6-app[data-theme="dark"][data-seed="crimson"] {
+  --md-surface: #150d0f;
+  --md-surface-dim: #0e080a;
+  --md-surface-container-low: #1c1214;
+  --md-surface-container: #24171a;
+  --md-surface-container-high: #301f23;
+  --md-surface-container-highest: #3d282d;
+  --md-on-surface: #f9eef0;
+  --md-on-surface-variant: #cfb6bb;
+  --md-outline: #987e84;
+  --md-outline-variant: rgba(255, 220, 226, 0.12);
+
+  --md-primary: #f45b69;
+  --md-on-primary: #42040e;
+  --md-primary-container: #6e1724;
+  --md-on-primary-container: #ffd8dc;
+
+  --md-secondary: #f6ae70;
+  --md-on-secondary: #3a1d00;
+  --md-secondary-container: #593312;
+  --md-on-secondary-container: #ffe2c7;
+
+  --md-tertiary: #5ec9b2;
+  --md-on-tertiary: #002b22;
+  --md-tertiary-container: #12493f;
+  --md-on-tertiary-container: #c2f5e9;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 24%, rgba(244, 91, 105, 0.30) 0%, rgba(246, 174, 112, 0.14) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(246, 174, 112, 0.16) 0%, transparent 56%),
+                  linear-gradient(135deg, #32181f 0%, #241418 58%, #1b1013 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 24%, rgba(246, 174, 112, 0.30) 0%, rgba(244, 91, 105, 0.15) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(94, 201, 178, 0.15) 0%, transparent 56%),
+                      linear-gradient(135deg, #312119 0%, #241716 58%, #1b1112 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 26%, rgba(244, 91, 105, 0.12) 0%, transparent 62%),
+                  linear-gradient(135deg, #271a1d 0%, #1d1316 100%);
+}
+
+:root[data-theme="light"][data-seed="crimson"],
+.xm6-app[data-theme="light"][data-seed="crimson"] {
+  --md-surface: #fff6f7;
+  --md-surface-dim: #ebd5d9;
+  --md-surface-container-low: #faecee;
+  --md-surface-container: #f5e2e5;
+  --md-surface-container-high: #edd6da;
+  --md-surface-container-highest: #e3c7cc;
+  --md-on-surface: #261417;
+  --md-on-surface-variant: #61474c;
+  --md-outline: #8d7076;
+  --md-outline-variant: rgba(74, 20, 30, 0.13);
+
+  --md-primary: #b82034;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffd8dc;
+  --md-on-primary-container: #3d030b;
+
+  --md-secondary: #9c5312;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #ffe2c7;
+  --md-on-secondary-container: #321800;
+
+  --md-tertiary: #0d7360;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #c2f5e9;
+  --md-on-tertiary-container: #00221b;
+
+  --xm6-hero-anc: radial-gradient(circle at 82% 22%, rgba(244, 91, 105, 0.30) 0%, rgba(246, 174, 112, 0.16) 44%, transparent 74%),
+                  radial-gradient(circle at 14% 88%, rgba(244, 91, 105, 0.16) 0%, transparent 56%),
+                  linear-gradient(135deg, #fff0f2 0%, #fae1e5 58%, #f5d5db 100%);
+  --xm6-hero-ambient: radial-gradient(circle at 82% 22%, rgba(246, 174, 112, 0.38) 0%, rgba(244, 91, 105, 0.14) 44%, transparent 74%),
+                      radial-gradient(circle at 16% 86%, rgba(94, 201, 178, 0.16) 0%, transparent 56%),
+                      linear-gradient(135deg, #fff3e8 0%, #f9e6d8 58%, #f3dac9 100%);
+  --xm6-hero-off: radial-gradient(circle at 84% 24%, rgba(184, 32, 52, 0.10) 0%, transparent 60%),
+                  linear-gradient(135deg, #fbf0f2 0%, #f3e2e5 100%);
 }

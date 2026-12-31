@@ -150,7 +150,7 @@ export interface EventLogEntry {
 }
 
 export type ThemeMode = "dark" | "light" | "system";
-export type ColorSeed = "champagne" | "indigo" | "teal" | "sage";
+export type ColorSeed = "champagne" | "cobalt" | "emerald" | "coral" | "teal" | "crimson";
 export type TabId = "noise" | "eq" | "profiles" | "system" | "monitor";
 
 export interface PresetMeta {

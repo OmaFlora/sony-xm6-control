@@ -1,14 +1,21 @@
+import { useSyncExternalStore } from "react";
 import type { Xm6ApiClient } from "../api";
-import type {
-  BackendConnectionInfo,
-  BluetoothDeviceInfo,
-  DebugLogStatus,
-  DeviceState,
-  EventLogEntry,
-  LogFilterKind,
-  NoiseControlMode,
-  Profile,
-  TabId,
+import {
+  formatEqPresetLabel,
+  isEditablePreset,
+  type AdaptiveSensitivity,
+  type AutoPowerOffTimeout,
+  type BackendConnectionInfo,
+  type BluetoothDeviceInfo,
+  type DebugLogStatus,
+  type DeviceState,
+  type EqPresetId,
+  type EventLogEntry,
+  type LogFilterKind,
+  type NoiseControlMode,
+  type Profile,
+  type SpeakToChatState,
+  type TabId,
 } from "../types";
 
 export interface ToastMessage {
@@ -40,13 +47,15 @@ export interface AppState {
 type Listener = () => void;
 
 /**
- * Almacén centralizado del frontend: gestiona estado de conexión, errores explícitos,
- * estados de carga, logs de desarrollo y sincronización con `Xm6ApiClient`.
+ * Almacén reactivo centralizado del frontend (compatible con React `useSyncExternalStore`):
+ * gestiona estado de conexión, errores explícitos, estados de carga, logs de desarrollo y
+ * todas las acciones tipadas hacia `Xm6ApiClient`.
  */
 export class AppStore {
   readonly api: Xm6ApiClient;
   readonly state: AppState;
   private listeners = new Set<Listener>();
+  private version = 0;
   private toastTimer: number | undefined;
 
   constructor(api: Xm6ApiClient) {
@@ -82,12 +91,15 @@ export class AppStore {
     };
   }
 
-  subscribe(listener: Listener): () => void {
+  subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
-  }
+  };
+
+  getVersion = (): number => this.version;
 
   notify(): void {
+    this.version += 1;
     this.listeners.forEach((fn) => fn());
   }
 
@@ -99,20 +111,56 @@ export class AppStore {
 
   logEvent(summary: string, payload: unknown): void {
     const ts = new Date().toTimeString().slice(0, 8);
-    this.state.events.unshift({ ts, summary, raw_json: JSON.stringify(payload) });
-    if (this.state.events.length > 30) this.state.events.pop();
+    this.state.events = [
+      { ts, summary, raw_json: JSON.stringify(payload) },
+      ...this.state.events.slice(0, 29),
+    ];
   }
 
   applyDebugLogStatus(status: DebugLogStatus): void {
     this.state.debugLogsEnabled = status.enabled;
     this.state.debugLogPath = status.log_file_path;
     this.state.debugLogEntries = status.entries;
-    this.state.conn.debug_logging_enabled = status.enabled;
-    this.state.conn.log_file_path = status.log_file_path;
-    this.state.conn.protocol_log_tail = status.entries;
+    this.state.conn = {
+      ...this.state.conn,
+      debug_logging_enabled: status.enabled,
+      log_file_path: status.log_file_path,
+      protocol_log_tail: status.entries,
+    };
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("xm6_debug_logs", String(status.enabled));
     }
+  }
+
+  setTab(tab: TabId): void {
+    this.state.tab = tab;
+    this.state.quickOpen = false;
+    this.notify();
+    if (tab === "monitor") {
+      void this.runAction(
+        "Actualizar monitor",
+        async () => {
+          const [conn, logs] = await Promise.all([
+            this.api.getConnectionInfo(),
+            this.api.getDebugLogs(),
+          ]);
+          this.state.conn = conn;
+          this.applyDebugLogStatus(logs);
+        },
+        true
+      );
+    }
+  }
+
+  setQuickOpen(open: boolean): void {
+    this.state.quickOpen = open;
+    this.notify();
+  }
+
+  setConnectionModalOpen(open: boolean): void {
+    if (open) this.state.quickOpen = false;
+    this.state.connectionModalOpen = open;
+    this.notify();
   }
 
   setLogFilter(filter: LogFilterKind): void {
@@ -260,11 +308,12 @@ export class AppStore {
       const updated = await this.api.setNoiseControl({
         ...current,
         mode,
-        ambient_level: mode === "ambient" ? Math.max(1, current.ambient_level || this.state.lastAmbientLevel) : 0,
+        ambient_level:
+          mode === "ambient" ? Math.max(1, current.ambient_level || this.state.lastAmbientLevel) : 0,
       });
       this.rememberAmbientLevel(updated);
       if (this.state.deviceState) {
-        this.state.deviceState.noise_control = updated;
+        this.state.deviceState = { ...this.state.deviceState, noise_control: updated };
       }
       const names: Record<NoiseControlMode, string> = {
         noise_cancelling: "ANC",
@@ -280,4 +329,290 @@ export class AppStore {
       }
     });
   }
+
+  async setAmbientLevel(level: number): Promise<void> {
+    await this.runAction("Nivel Sonido Ambiente", async () => {
+      const current = this.state.deviceState?.noise_control ?? {
+        mode: "ambient" as const,
+        ambient_level: this.state.lastAmbientLevel,
+        focus_on_voice: false,
+        auto_ambient: false,
+        adaptive_sensitivity: "standard" as const,
+      };
+      const updated = await this.api.setNoiseControl({
+        ...current,
+        mode: "ambient",
+        ambient_level: Math.max(1, Math.min(20, Math.round(level))),
+      });
+      this.rememberAmbientLevel(updated);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, noise_control: updated };
+      }
+      this.logEvent(`Sonido Ambiente → ${updated.ambient_level}/20`, updated);
+    });
+  }
+
+  async toggleNoiseOption(key: "focus_on_voice" | "auto_ambient"): Promise<void> {
+    const label = key === "focus_on_voice" ? "Enfoque en Voz" : "Auto Ambient";
+    await this.runAction(label, async () => {
+      const nc = this.state.deviceState?.noise_control ?? {
+        mode: "ambient" as const,
+        ambient_level: this.state.lastAmbientLevel,
+        focus_on_voice: false,
+        auto_ambient: false,
+        adaptive_sensitivity: "standard" as const,
+      };
+      const updated = await this.api.setNoiseControl({
+        ...nc,
+        mode: "ambient",
+        ambient_level: Math.max(1, nc.ambient_level || this.state.lastAmbientLevel),
+        [key]: !nc[key],
+      });
+      this.rememberAmbientLevel(updated);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, noise_control: updated };
+      }
+      this.logEvent(`${label} → ${updated[key] ? "activo" : "inactivo"}`, updated);
+    });
+  }
+
+  async setAdaptiveSensitivity(sensitivity: AdaptiveSensitivity): Promise<void> {
+    await this.runAction("Sensibilidad adaptativa", async () => {
+      const nc = this.state.deviceState?.noise_control;
+      if (!nc || !this.state.deviceState) return;
+      const updated = await this.api.setNoiseControl({
+        ...nc,
+        mode: "ambient",
+        ambient_level: Math.max(1, nc.ambient_level || this.state.lastAmbientLevel),
+        adaptive_sensitivity: sensitivity,
+      });
+      this.rememberAmbientLevel(updated);
+      this.state.deviceState = { ...this.state.deviceState, noise_control: updated };
+      this.logEvent(`Sensibilidad adaptativa → ${updated.adaptive_sensitivity}`, updated);
+    });
+  }
+
+  async toggleDsee(): Promise<void> {
+    await this.runAction("DSEE Extreme", async () => {
+      const cur = this.state.deviceState?.dsee;
+      const updated = await this.api.setDsee(cur === "auto" ? "off" : "auto");
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, dsee: updated };
+      }
+      this.logEvent(`DSEE Extreme → ${updated}`, { dsee: updated });
+    });
+  }
+
+  async updateSpeakToChat(patch: Partial<SpeakToChatState>): Promise<void> {
+    await this.runAction("Speak-to-Chat", async () => {
+      const cur = this.state.deviceState?.speak_to_chat ?? {
+        enabled: false,
+        sensitivity: "auto" as const,
+        timeout: "standard" as const,
+      };
+      const updated = await this.api.setSpeakToChat({ ...cur, ...patch });
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, speak_to_chat: updated };
+      }
+      this.logEvent(`Speak-to-Chat actualizado`, updated);
+    });
+  }
+
+  async setEqPreset(preset: EqPresetId): Promise<void> {
+    await this.runAction("Preset EQ", async () => {
+      const updated = await this.api.setEqPreset(preset);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, eq: updated };
+      }
+      this.logEvent(`EQ preset → ${formatEqPresetLabel(updated.preset)}`, updated);
+    });
+  }
+
+  setLocalEqBands(bands: number[]): void {
+    if (!this.state.deviceState?.eq) return;
+    this.state.deviceState = {
+      ...this.state.deviceState,
+      eq: { ...this.state.deviceState.eq, bands_db: [...bands] },
+    };
+    this.notify();
+  }
+
+  async setEqBands(preset: EqPresetId, bands: number[]): Promise<void> {
+    if (!isEditablePreset(preset)) return;
+    await this.runAction("Bandas EQ", async () => {
+      const updated = await this.api.setEqBands(preset, bands);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, eq: updated };
+      }
+      this.logEvent(`EQ bandas (${formatEqPresetLabel(updated.preset)})`, updated);
+    });
+  }
+
+  async resetEqFlat(): Promise<void> {
+    const eq = this.state.deviceState?.eq;
+    if (!eq || !isEditablePreset(eq.preset)) return;
+    await this.runAction("Restablecer EQ", async () => {
+      const updated = await this.api.setEqBands(eq.preset, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, eq: updated };
+      }
+      this.logEvent(`EQ ${formatEqPresetLabel(updated.preset)} → plano (0 dB)`, updated);
+      this.showToast("Ecualizador restablecido a 0 dB");
+    });
+  }
+
+  async applyProfile(name: string): Promise<void> {
+    await this.runAction("Aplicar perfil", async () => {
+      this.state.quickOpen = false;
+      const updated = await this.api.applyProfile(name);
+      this.state.deviceState = updated;
+      this.rememberAmbientLevel(updated.noise_control);
+      this.logEvent(`Perfil '${name}' aplicado`, { name });
+      this.showToast(`Perfil '${name}' aplicado`);
+    });
+  }
+
+  async saveProfile(name: string, description: string | null): Promise<void> {
+    await this.runAction("Guardar perfil", async () => {
+      const trimmed = name.trim();
+      if (!trimmed) throw new Error("Indica un nombre válido (letras, números, '-' o '_').");
+      const saved = await this.api.saveCurrentProfile(trimmed, description?.trim() || null);
+      this.state.profiles = await this.api.listProfiles();
+      this.logEvent(`Perfil '${saved.name}' guardado`, saved);
+      this.showToast(`Perfil '${saved.name}' guardado`);
+    });
+  }
+
+  async deleteProfile(name: string): Promise<void> {
+    await this.runAction("Eliminar perfil", async () => {
+      await this.api.deleteProfile(name);
+      this.state.profiles = await this.api.listProfiles();
+      this.showToast(`Perfil '${name}' eliminado`);
+    });
+  }
+
+  async importProfile(json: string): Promise<void> {
+    await this.runAction("Importar perfil", async () => {
+      const imported = await this.api.importProfileJson(json);
+      this.state.profiles = await this.api.listProfiles();
+      this.logEvent(`Perfil '${imported.name}' importado`, imported);
+      this.showToast(`Perfil '${imported.name}' importado`);
+    });
+  }
+
+  async toggleWearPause(): Promise<void> {
+    await this.runAction("Pausa al quitarse", async () => {
+      const next = !this.state.deviceState?.system?.pause_when_taken_off;
+      const sys = await this.api.setPauseWhenTakenOff(next);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, system: sys };
+      }
+      this.logEvent("Pausa al quitarse actualizada", sys);
+    });
+  }
+
+  async toggleTouchPanel(): Promise<void> {
+    await this.runAction("Panel táctil", async () => {
+      const next = !this.state.deviceState?.system?.touch_panel_enabled;
+      const sys = await this.api.setTouchPanel(next);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, system: sys };
+      }
+      this.logEvent("Panel táctil actualizado", sys);
+    });
+  }
+
+  async toggleSidetone(): Promise<void> {
+    await this.runAction("Sidetone", async () => {
+      const next = !this.state.deviceState?.system?.sidetone_enabled;
+      const sys = await this.api.setSidetone(next);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, system: sys };
+      }
+      this.logEvent("Sidetone actualizado", sys);
+    });
+  }
+
+  async setAutoPowerOff(timeout: AutoPowerOffTimeout): Promise<void> {
+    await this.runAction("Apagado automático", async () => {
+      const sys = await this.api.setAutoPowerOff(timeout);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, system: sys };
+      }
+      this.logEvent(`Apagado automático → ${sys.auto_power_off}`, sys);
+    });
+  }
+
+  async toggleMultipoint(): Promise<void> {
+    await this.runAction("Multipoint", async () => {
+      const next = !this.state.deviceState?.multipoint?.enabled;
+      const mp = await this.api.setMultipointEnabled(next);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, multipoint: mp };
+      }
+      this.logEvent("Multipoint actualizado", mp);
+    });
+  }
+
+  async switchMultipoint(address: string): Promise<void> {
+    await this.runAction("Conmutar Multipoint", async () => {
+      const mp = await this.api.switchMultipointDevice(address);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, multipoint: mp };
+      }
+      this.logEvent(`Multipoint activo → ${address}`, mp);
+    });
+  }
+
+  async disconnectMultipoint(address: string): Promise<void> {
+    await this.runAction("Desconectar Multipoint", async () => {
+      const mp = await this.api.disconnectMultipointDevice(address);
+      if (this.state.deviceState) {
+        this.state.deviceState = { ...this.state.deviceState, multipoint: mp };
+      }
+      this.logEvent(`Multipoint desconectado → ${address}`, mp);
+    });
+  }
+
+  async scanBluetoothDevices(): Promise<void> {
+    await this.runAction("Escaneo Bluetooth", async () => {
+      this.state.discovered = await this.api.scanDevices();
+      this.logEvent(`Escaneo: ${this.state.discovered.length} dispositivos`, this.state.discovered);
+    });
+  }
+
+  async connectBackend(kind: "daemon" | "direct" | "mock", address?: string): Promise<void> {
+    const label =
+      kind === "daemon"
+        ? "Conectar a xm6d"
+        : kind === "direct"
+          ? "Conectar RFCOMM directo"
+          : "Modo Simulador";
+    await this.runAction(label, async () => {
+      this.state.quickOpen = false;
+      const deviceState =
+        kind === "daemon"
+          ? await this.api.connectDaemon()
+          : kind === "direct"
+            ? await this.api.connectDirect(address)
+            : await this.api.connectMock();
+      this.state.deviceState = deviceState;
+      this.rememberAmbientLevel(deviceState.noise_control);
+      this.state.conn = await this.api.getConnectionInfo();
+      this.state.connectionModalOpen = false;
+      this.showToast(
+        kind === "daemon"
+          ? "Conectado al daemon compartido xm6d"
+          : kind === "direct"
+            ? `Conectado a ${address ?? "WH-1000XM6"}`
+            : "Simulador WH-1000XM6 activo"
+      );
+    });
+  }
+}
+
+/** Hook de React que suscribe cualquier componente a los cambios del `AppStore`. */
+export function useAppStore(store: AppStore): AppState {
+  useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
+  return store.state;
 }
